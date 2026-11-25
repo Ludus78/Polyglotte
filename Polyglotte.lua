@@ -251,7 +251,9 @@ function ns.send(id)
 			parts[#parts + 1], seen[text] = text, true
 		end
 	end
-	SendChatMessage(table.concat(parts, " / "), channel)
+	-- The namespaced call where the client has it, the old global otherwise.
+	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G["SendChatMessage"]
+	send(table.concat(parts, " / "), channel)
 end
 
 local function announce()
