@@ -1,0 +1,517 @@
+-- Polyglotte: the dungeon group's chat in the reader's language. A message from another player in the
+-- group, the instance, a whisper, the group-finding channel (or /say and /yell inside an instance) whose
+-- words are in Dictionary.lua in another language gets a second line, in its own colour, with those
+-- words in the reader's. Nothing leaves the game: no network, only the dictionary. The panel sends the
+-- usual sentences in every language of the group (each Polyglotte tells the others its own language,
+-- the others' is guessed from what they write, English for the rest). /trad for its commands.
+
+local ADDON, ns = ...
+
+local LANGS = { "fr", "en", "de", "es", "ru" }
+local LOCALES = { frFR = "fr", enUS = "en", enGB = "en", deDE = "de", esES = "es", esMX = "es", ruRU = "ru" }
+local NAMES = { fr = "Français", en = "English", de = "Deutsch", es = "Español", ru = "Русский" }
+local PREFIX = "POLYGLOTTE"
+local COLOR = "2ee6d6" -- turquoise: the game gives it to no channel (party is blue, raid orange, guild green, whisper pink)
+local MAX_MESSAGE = 255
+-- The group-finding channels, by their name in each language: what players write there is about dungeons.
+local FINDING = { "lookingforgroup", "recherchedegroupe", "suchenachgruppe", "buscargrupo", "поиск" }
+
+local db -- PolyglotteDB
+local reader -- the language the player reads
+local me
+local index = {} -- first word of a form -> the forms that start with it, longest first
+local own = {} -- language -> its forms, folded
+local neutral = {} -- forms every player reads the same
+local common = {} -- the common words of every language
+local spoken = {} -- a group member's name -> the language his Polyglotte announced
+local guessed = {} -- a player's name -> the language of the words of his we translated
+local panel
+
+-- ---------------------------------------------------------------- folding
+
+-- Lowercase, no accents: "Prêts ?" and "prets" are the same form. string.lower knows ASCII only, so
+-- Latin-1 letters and Cyrillic are folded by hand, two bytes at a time.
+local FOLD = {}
+do
+	local plain = {
+		[0xA0] = "a", [0xA1] = "a", [0xA2] = "a", [0xA3] = "a", [0xA4] = "a", [0xA5] = "a", [0xA6] = "ae", [0xA7] = "c",
+		[0xA8] = "e", [0xA9] = "e", [0xAA] = "e", [0xAB] = "e", [0xAC] = "i", [0xAD] = "i", [0xAE] = "i", [0xAF] = "i",
+		[0xB0] = "d", [0xB1] = "n", [0xB2] = "o", [0xB3] = "o", [0xB4] = "o", [0xB5] = "o", [0xB6] = "o",
+		[0xB8] = "o", [0xB9] = "u", [0xBA] = "u", [0xBB] = "u", [0xBC] = "u", [0xBD] = "y", [0xBF] = "y",
+	}
+	for byte, letter in pairs(plain) do
+		FOLD["\195" .. string.char(byte)] = letter
+		FOLD["\195" .. string.char(byte - 0x20)] = letter -- its capital
+	end
+	FOLD["\195\159"] = "ss" -- ß
+	FOLD["\197\147"], FOLD["\197\146"] = "oe", "oe" -- œ Œ
+	for i = 0, 15 do
+		FOLD["\208" .. string.char(0x90 + i)] = "\208" .. string.char(0xB0 + i) -- А..П
+		FOLD["\208" .. string.char(0xA0 + i)] = "\209" .. string.char(0x80 + i) -- Р..Я
+	end
+	FOLD["\208\129"], FOLD["\209\145"] = "\208\181", "\208\181" -- Ё ё: е
+end
+
+-- Byte ranges, not %u or lower(): what the C library calls a capital depends on the PC's locale, and a
+-- Windows one would take the bytes of "é" or "Ж" for Latin-1 capitals.
+local function ascii(c) return string.char(c:byte() + 32) end
+local function fold(s)
+	return (s:gsub("[A-Z]", ascii):gsub("[\192-\223][\128-\191]", FOLD))
+end
+
+-- The game's markup out (colours, links, icons), and typographic punctuation as plain ASCII, so a
+-- word is a run of letters and digits.
+local function plain(s)
+	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+	s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", "")
+	s = s:gsub("\226\128[\152\153]", "'"):gsub("\226\128[\156\157]", '"'):gsub("\226\128\166", "...")
+	s = s:gsub("\194[\171\187]", '"'):gsub("\194\191", "?"):gsub("\194\161", "!"):gsub("\194\160", " ")
+	return s
+end
+
+-- Words, each with the separators before it, and what follows the last.
+local function tokens(s)
+	local list, pos = {}, 1
+	while true do
+		local a, b = s:find("[%w\128-\255]+", pos)
+		if not a then break end
+		local text = s:sub(a, b)
+		list[#list + 1] = { sep = s:sub(pos, a - 1), text = text, norm = fold(text) }
+		pos = b + 1
+	end
+	return list, s:sub(pos)
+end
+
+-- ---------------------------------------------------------------- the dictionary
+
+local function forms(list)
+	local out = {}
+	for raw in (list or ""):gmatch("[^;]+") do
+		raw = raw:gsub("^%s+", ""):gsub("%s+$", "")
+		local words = {}
+		for _, t in ipairs((tokens(plain(raw)))) do words[#words + 1] = t.norm end
+		if #words > 0 then out[#out + 1] = { raw = raw, words = words, key = table.concat(words, " ") } end
+	end
+	return out
+end
+
+local function build()
+	for _, l in ipairs(LANGS) do own[l] = {} end
+	for _, entry in ipairs(ns.WORDS) do
+		entry.say = {}
+		for _, l in ipairs(LANGS) do
+			for i, f in ipairs(forms(entry[l])) do
+				if i == 1 then entry.say[l] = f.raw end
+				own[l][f.key] = true
+				local first = f.words[1]
+				index[first] = index[first] or {}
+				table.insert(index[first], { words = f.words, key = f.key, entry = entry, lang = l })
+			end
+		end
+		for _, f in ipairs(forms(entry.all)) do
+			neutral[f.key] = true
+			local first = f.words[1]
+			index[first] = index[first] or {}
+			table.insert(index[first], { words = f.words, key = f.key, entry = entry, lang = "all" })
+		end
+	end
+	for _, list in pairs(index) do
+		table.sort(list, function(a, b) return #a.words > #b.words end)
+	end
+	for _, words in pairs(ns.COMMON) do
+		for w in words:gmatch("%S+") do common[fold(w)] = true end
+	end
+end
+
+-- The longest form starting at word i: its length and the forms that match there.
+local function longest(toks, i)
+	local found, size = nil, 0
+	for _, f in ipairs(index[toks[i].norm] or {}) do
+		local n = #f.words
+		if n < size then break end
+		if i + n - 1 <= #toks then
+			local same = true
+			for k = 2, n do
+				if toks[i + k - 1].norm ~= f.words[k] then same = false break end
+			end
+			if same then
+				found = found or {}
+				found[#found + 1] = f
+				size = n
+			end
+		end
+	end
+	return found, size
+end
+
+-- How the reader's sentence reads inside another: no trailing "!" or "?", no opening "¿" or "¡", and,
+-- for a phrase (not a dungeon's name), a lowercase first letter after the start.
+local function inline(entry, text, first)
+	text = text:gsub("^\194[\161\191]", ""):gsub("[%s!%?%.]+$", "")
+	if not first and not entry.id:match("^d_") then
+		text = text:gsub("^([A-Z])([a-z])", function(a, b) return ascii(a) .. b end)
+	end
+	return text
+end
+
+--- Translates `msg` for `to`: the message with the words of another language in that one, and the
+--- language they came from; nil when nothing in it is foreign to the reader.
+function ns.translate(msg, to)
+	to = to or reader
+	local toks, tail = tokens(plain(msg or ""))
+	local out, i, changed, from = {}, 1, false, {}
+	while i <= #toks do
+		local found, size = longest(toks, i)
+		local t = toks[i]
+		if not found then
+			out[#out + 1] = t.sep .. t.text
+			i = i + 1
+		else
+			local key = found[1].key
+			local known = neutral[key] or own[to][key] or (size == 1 and common[key])
+			local entry = found[1].entry
+			local text = not known and (entry.say[to] or entry.say.en)
+			if text and fold(text):gsub("[^%w\128-\255]+", " "):gsub("^ ", ""):gsub(" $", "") == key then text = nil end
+			local original = {}
+			for k = i, i + size - 1 do original[#original + 1] = (k == i and "" or toks[k].sep) .. toks[k].text end
+			if text then
+				out[#out + 1] = t.sep .. inline(entry, text, i == 1)
+				changed = true
+				for _, f in ipairs(found) do
+					if f.lang ~= "all" then from[f.lang] = (from[f.lang] or 0) + 1 end
+				end
+			else
+				out[#out + 1] = t.sep .. table.concat(original)
+			end
+			i = i + size
+		end
+	end
+	if not changed then return nil end
+	local lang, best = nil, 0
+	for l, n in pairs(from) do
+		if n > best then lang, best = l, n end
+	end
+	return table.concat(out) .. tail, lang
+end
+
+-- ---------------------------------------------------------------- saying
+
+local function L(en, fr) return reader == "fr" and fr or en end
+local function color() return (db and db.color) or COLOR end
+local function say(text) print("|cff" .. color() .. "Polyglotte|r " .. text) end
+local function short(name) return name and (Ambiguate and Ambiguate(name, "short") or name:match("^[^-]+")) or nil end
+
+local function inInstance()
+	local inside = IsInInstance and IsInInstance()
+	return inside and true or false
+end
+
+local function groupChannel()
+	if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+	if IsInRaid and IsInRaid() then return "RAID" end
+	if IsInGroup and IsInGroup() then return "PARTY" end
+end
+
+-- The languages to write in: the reader's, each group member's, and English for those whose we do not know.
+function ns.groupLanguages()
+	local list, seen, unknown = { reader }, { [reader] = true }, false
+	local raid = IsInRaid and IsInRaid()
+	local count = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+	for n = 1, count do
+		local unit = raid and ("raid" .. n) or ("party" .. n)
+		local name = UnitExists(unit) and short(UnitName(unit))
+		if name and name ~= me then
+			local l = spoken[name] or guessed[name]
+			if l and not seen[l] then
+				list[#list + 1], seen[l] = l, true
+			elseif not l then
+				unknown = true
+			end
+		end
+	end
+	if unknown and not seen.en then list[#list + 1] = "en" end
+	return list
+end
+
+-- One of the panel's sentences, in every language of the group, one message.
+function ns.send(id)
+	local entry
+	for _, e in ipairs(ns.WORDS) do
+		if e.id == id then entry = e break end
+	end
+	if not entry then return end
+	local channel = groupChannel()
+	if not channel then return say(L("you are not in a group.", "tu n'es pas en groupe.")) end
+	local parts, seen = {}, {}
+	for _, l in ipairs(ns.groupLanguages()) do
+		local text = entry.say[l]
+		if text and not seen[text] then
+			local line = table.concat(parts, " / ")
+			if #parts > 0 and #line + 3 + #text > MAX_MESSAGE then break end
+			parts[#parts + 1], seen[text] = text, true
+		end
+	end
+	SendChatMessage(table.concat(parts, " / "), channel)
+end
+
+local function announce()
+	local channel = groupChannel()
+	if channel and C_ChatInfo and C_ChatInfo.SendAddonMessage then
+		pcall(C_ChatInfo.SendAddonMessage, PREFIX, "L:" .. reader, channel)
+	end
+end
+
+-- ---------------------------------------------------------------- reading
+
+local function wanted(event, channelBase)
+	if event == "CHAT_MSG_SAY" or event == "CHAT_MSG_YELL" then return inInstance() end
+	if event == "CHAT_MSG_CHANNEL" then
+		local name = fold(channelBase or ""):gsub("[%s%p]", "")
+		for _, f in ipairs(FINDING) do
+			if name:find(f, 1, true) then return true end
+		end
+		return false
+	end
+	return true
+end
+
+local last = { id = nil, line = nil }
+local shown = {} -- chat frame -> line ids already followed by their translation
+
+local function filter(frame, event, msg, author, ...)
+	if not db or not db.on then return false end
+	local name = short(author)
+	if not name or name == me then return false end
+	local channelBase, lineID = select(7, ...), select(9, ...)
+	if not wanted(event, channelBase) then return false end
+	local line
+	if lineID and last.id == lineID then
+		line = last.line
+	else
+		local text, from = ns.translate(msg)
+		if text then
+			if from and from ~= reader then guessed[name] = from end
+			line = "|cff" .. color() .. "» " .. name .. " : " .. text:gsub("|", "||") .. "|r"
+		end
+		last.id, last.line = lineID, line
+	end
+	if line then
+		shown[frame] = shown[frame] or {}
+		local seen = shown[frame]
+		if lineID and seen[lineID] then return false end
+		if lineID then seen[lineID] = true end
+		C_Timer.After(0, function() frame:AddMessage(line) end)
+	end
+	return false
+end
+
+-- ---------------------------------------------------------------- the panel
+
+local function savePosition(f)
+	local point, _, relative, x, y = f:GetPoint(1)
+	db.pos = { point, relative, x, y }
+end
+
+local function visible()
+	if not db.panel then return false end
+	return panel and (panel.welcome or (IsInGroup and IsInGroup()) or inInstance())
+end
+
+local function refresh()
+	if not panel then return end
+	if visible() then
+		local names = {}
+		for _, l in ipairs(ns.groupLanguages()) do names[#names + 1] = l:upper() end
+		panel.langs:SetText(table.concat(names, " · "))
+		panel:Show()
+	else
+		panel:Hide()
+	end
+end
+
+local function makePanel()
+	local quick = {}
+	for _, e in ipairs(ns.WORDS) do
+		if e.q then quick[#quick + 1] = e end
+	end
+	table.sort(quick, function(a, b) return a.q < b.q end)
+	local rows = math.ceil(#quick / 2)
+	local f = CreateFrame("Frame", "PolyglottePanel", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	f:SetSize(262, 52 + rows * 25)
+	if db.pos then
+		f:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
+	else
+		f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80)
+	end
+	f:SetFrameStrata("MEDIUM")
+	f:SetClampedToScreen(true)
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		savePosition(self)
+	end)
+	if f.SetBackdrop then
+		f:SetBackdrop({
+			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 14,
+			insets = { left = 4, right = 4, top = 4, bottom = 4 },
+		})
+		f:SetBackdropColor(0.02, 0.07, 0.08, 0.92)
+		local r, g, b = tonumber(color():sub(1, 2), 16) / 255, tonumber(color():sub(3, 4), 16) / 255, tonumber(color():sub(5, 6), 16) / 255
+		f:SetBackdropBorderColor(r, g, b, 1)
+	end
+
+	local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	title:SetPoint("TOPLEFT", 12, -10)
+	title:SetText("|cff" .. color() .. "Polyglotte|r")
+	f.langs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.langs:SetPoint("LEFT", title, "RIGHT", 8, 0)
+
+	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+	close:SetPoint("TOPRIGHT", 2, 2)
+	close:SetScript("OnClick", function()
+		db.panel = false
+		f.welcome = nil
+		refresh()
+		say(L("panel hidden. /trad panel brings it back.", "panneau masqué. /trad panneau pour le rouvrir."))
+	end)
+
+	for n, e in ipairs(quick) do
+		local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		b:SetSize(119, 22)
+		local col, row = (n - 1) % 2, math.floor((n - 1) / 2)
+		b:SetPoint("TOPLEFT", 10 + col * 123, -32 - row * 25)
+		b:SetText(e.say[reader] or e.say.en)
+		local fs = b:GetFontString()
+		if fs and GameFontHighlightSmall then fs:SetFontObject(GameFontHighlightSmall) end
+		b:SetScript("OnClick", function() ns.send(e.id) end)
+		b:SetScript("OnEnter", function(self)
+			if not GameTooltip then return end
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:AddLine(L("Sends, in the group's languages:", "Envoie, dans les langues du groupe :"))
+			for _, l in ipairs(ns.groupLanguages()) do
+				if e.say[l] then GameTooltip:AddLine(e.say[l], 1, 1, 1) end
+			end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	end
+	panel = f
+	return f
+end
+
+-- ---------------------------------------------------------------- commands
+
+local function help()
+	say(L("translates the dungeon group's words into your language: ", "traduit les mots du groupe de donjon dans ta langue : ")
+		.. NAMES[reader] .. (db.on and "" or L(" (off)", " (désactivé)")))
+	print("  /trad on | off")
+	print(L("  /trad panel: show or hide the panel", "  /trad panneau : afficher ou masquer le panneau"))
+	print(L("  /trad lang fr | en | de | es | ru | auto", "  /trad langue fr | en | de | es | ru | auto"))
+	print(L("  /trad color RRGGBB (now ", "  /trad couleur RRGGBB (actuelle ") .. "|cff" .. color() .. color() .. "|r)")
+	print(L("  /trad test <text>: what Polyglotte shows for it", "  /trad test <texte> : ce que Polyglotte en affiche"))
+end
+
+local function command(msg)
+	msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local verb, rest = msg:match("^(%S*)%s*(.-)$")
+	verb = fold(verb or "")
+	if verb == "on" or verb == "off" then
+		db.on = verb == "on"
+		return say(db.on and L("on.", "activé.") or L("off.", "désactivé."))
+	elseif verb == "panneau" or verb == "panel" then
+		db.panel = not db.panel
+		if not panel then makePanel() end
+		panel.welcome = db.panel or nil
+		refresh()
+		return say(db.panel and L("panel shown.", "panneau affiché.") or L("panel hidden.", "panneau masqué."))
+	elseif verb == "langue" or verb == "lang" or verb == "language" then
+		local want = fold(rest)
+		if want == "auto" then
+			db.lang = nil
+		elseif NAMES[want] then
+			db.lang = want
+		else
+			return help()
+		end
+		reader = db.lang or LOCALES[GetLocale()] or "en"
+		announce()
+		return say(NAMES[reader])
+	elseif verb == "couleur" or verb == "color" or verb == "colour" then
+		local hex = rest:match("^#?(%x%x%x%x%x%x)$")
+		if not hex then return help() end
+		db.color = hex:lower()
+		return say(L("this colour.", "cette couleur."))
+	elseif verb == "test" then
+		local text = ns.translate(rest)
+		return say(text and ("» " .. text:gsub("|", "||")) or L("nothing to translate.", "rien à traduire."))
+	end
+	help()
+end
+
+-- ---------------------------------------------------------------- events
+
+local events = CreateFrame("Frame")
+local pending
+local function soon()
+	if pending then return end
+	pending = true
+	C_Timer.After(2, function()
+		pending = nil
+		announce()
+		refresh()
+	end)
+end
+
+events:SetScript("OnEvent", function(_, event, ...)
+	if event == "ADDON_LOADED" then
+		if ... ~= ADDON then return end
+		PolyglotteDB = PolyglotteDB or {}
+		db = PolyglotteDB
+		if db.on == nil then db.on = true end
+		if db.panel == nil then db.panel = true end
+		reader = db.lang or LOCALES[GetLocale()] or "en"
+		me = short(UnitName("player"))
+		makePanel()
+		if not db.welcomed then
+			db.welcomed = true
+			panel.welcome = true
+			say(L("is on: the dungeon group's words show in your language, in this colour. /trad for the options.",
+				"est actif : les mots du groupe de donjon s'affichent dans ta langue, dans cette couleur. /trad pour les options."))
+		end
+		refresh()
+	elseif event == "CHAT_MSG_ADDON" then
+		local prefix, text, _, sender = ...
+		if prefix ~= PREFIX then return end
+		local l = text and text:match("^L:(%a%a)$")
+		local name = short(sender)
+		if l and NAMES[l] and name and name ~= me then spoken[name] = l end
+		refresh()
+	else
+		soon()
+	end
+end)
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("CHAT_MSG_ADDON")
+events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+
+build()
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+if ChatFrame_AddMessageEventFilter then
+	for _, e in ipairs({
+		"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
+		"CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_SAY", "CHAT_MSG_YELL",
+		"CHAT_MSG_CHANNEL",
+	}) do
+		ChatFrame_AddMessageEventFilter(e, filter)
+	end
+end
+
+SLASH_POLYGLOTTE1 = "/trad"
+SLASH_POLYGLOTTE2 = "/polyglotte"
+SlashCmdList.POLYGLOTTE = command
