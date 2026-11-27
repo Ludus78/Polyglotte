@@ -1,18 +1,20 @@
 -- Polyglotte: the dungeon group's chat in the reader's language. A message from another player in the
 -- group, the instance, a whisper, the group-finding channel (or /say and /yell inside an instance) whose
 -- words are in Dictionary.lua in another language gets a second line, in its own colour, with those
--- words in the reader's. Nothing leaves the game: no network, only the dictionary. The panel sends the
--- usual sentences in every language of the group (each Polyglotte tells the others its own language,
--- the others' is guessed from what they write, English for the rest). /trad for its commands.
+-- words in the reader's, when it understands most of the message (a sentence half in English, half in
+-- French reads worse than the English alone). What the player writes is never translated. Nothing
+-- leaves the game: no network, only the dictionary. The panel's buttons, labelled in the reader's
+-- language, send the usual sentences in English, the language every group shares. /trad for its commands.
 
 local ADDON, ns = ...
 
 local LANGS = { "fr", "en", "de", "es", "ru" }
 local LOCALES = { frFR = "fr", enUS = "en", enGB = "en", deDE = "de", esES = "es", esMX = "es", ruRU = "ru" }
 local NAMES = { fr = "Français", en = "English", de = "Deutsch", es = "Español", ru = "Русский" }
-local PREFIX = "POLYGLOTTE"
 local COLOR = "2ee6d6" -- turquoise: the game gives it to no channel (party is blue, raid orange, guild green, whisper pink)
-local MAX_MESSAGE = 255
+-- A translation shows only when at most this share of the message's words is left in a language the
+-- reader may not know: "can u les gars share all quête" helps no one.
+local UNKNOWN_SHARE = 0.25
 -- The group-finding channels, by their name in each language: what players write there is about dungeons.
 local FINDING = { "lookingforgroup", "recherchedegroupe", "suchenachgruppe", "buscargrupo", "поиск" }
 
@@ -23,8 +25,7 @@ local index = {} -- first word of a form -> the forms that start with it, longes
 local own = {} -- language -> its forms, folded
 local neutral = {} -- forms every player reads the same
 local common = {} -- the common words of every language
-local spoken = {} -- a group member's name -> the language his Polyglotte announced
-local guessed = {} -- a player's name -> the language of the words of his we translated
+local commonOf = {} -- language -> its own common words
 local panel
 
 -- ---------------------------------------------------------------- folding
@@ -118,8 +119,12 @@ local function build()
 	for _, list in pairs(index) do
 		table.sort(list, function(a, b) return #a.words > #b.words end)
 	end
-	for _, words in pairs(ns.COMMON) do
-		for w in words:gmatch("%S+") do common[fold(w)] = true end
+	for l, words in pairs(ns.COMMON) do
+		commonOf[l] = {}
+		for w in words:gmatch("%S+") do
+			common[fold(w)] = true
+			commonOf[l][fold(w)] = true
+		end
 	end
 end
 
@@ -155,18 +160,27 @@ local function inline(entry, text, first)
 end
 
 --- Translates `msg` for `to`: the message with the words of another language in that one, and the
---- language they came from; nil when nothing in it is foreign to the reader.
+--- language they came from; nil when nothing in it is foreign to the reader, or when too many of its
+--- words are unknown to the dictionary for the result to read as a sentence.
 function ns.translate(msg, to)
 	to = to or reader
 	local toks, tail = tokens(plain(msg or ""))
 	local out, i, changed, from = {}, 1, false, {}
+	local words, unknown, link = 0, 0, false
 	while i <= #toks do
 		local found, size = longest(toks, i)
 		local t = toks[i]
+		-- An item's or a quest's name between brackets is a name, not words to understand.
+		if t.sep:find("%[[^%]]*$") then link = true elseif t.sep:find("%]") then link = false end
 		if not found then
 			out[#out + 1] = t.sep .. t.text
+			if not link and not t.norm:match("^%d+$") then
+				words = words + 1
+				if not (commonOf[to] and commonOf[to][t.norm]) then unknown = unknown + 1 end
+			end
 			i = i + 1
 		else
+			words = words + size
 			local key = found[1].key
 			local known = neutral[key] or own[to][key] or (size == 1 and common[key])
 			local entry = found[1].entry
@@ -186,7 +200,7 @@ function ns.translate(msg, to)
 			i = i + size
 		end
 	end
-	if not changed then return nil end
+	if not changed or unknown > words * UNKNOWN_SHARE then return nil end
 	local lang, best = nil, 0
 	for l, n in pairs(from) do
 		if n > best then lang, best = l, n end
@@ -212,28 +226,7 @@ local function groupChannel()
 	if IsInGroup and IsInGroup() then return "PARTY" end
 end
 
--- The languages to write in: the reader's, each group member's, and English for those whose we do not know.
-function ns.groupLanguages()
-	local list, seen, unknown = { reader }, { [reader] = true }, false
-	local raid = IsInRaid and IsInRaid()
-	local count = (GetNumGroupMembers and GetNumGroupMembers()) or 0
-	for n = 1, count do
-		local unit = raid and ("raid" .. n) or ("party" .. n)
-		local name = UnitExists(unit) and short(UnitName(unit))
-		if name and name ~= me then
-			local l = spoken[name] or guessed[name]
-			if l and not seen[l] then
-				list[#list + 1], seen[l] = l, true
-			elseif not l then
-				unknown = true
-			end
-		end
-	end
-	if unknown and not seen.en then list[#list + 1] = "en" end
-	return list
-end
-
--- One of the panel's sentences, in every language of the group, one message.
+-- One of the panel's sentences, in English, to the group.
 function ns.send(id)
 	local entry
 	for _, e in ipairs(ns.WORDS) do
@@ -242,25 +235,20 @@ function ns.send(id)
 	if not entry then return end
 	local channel = groupChannel()
 	if not channel then return say(L("you are not in a group.", "tu n'es pas en groupe.")) end
-	local parts, seen = {}, {}
-	for _, l in ipairs(ns.groupLanguages()) do
-		local text = entry.say[l]
-		if text and not seen[text] then
-			local line = table.concat(parts, " / ")
-			if #parts > 0 and #line + 3 + #text > MAX_MESSAGE then break end
-			parts[#parts + 1], seen[text] = text, true
-		end
-	end
 	-- The namespaced call where the client has it, the old global otherwise.
 	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G["SendChatMessage"]
-	send(table.concat(parts, " / "), channel)
+	send(entry.say.en, channel)
 end
 
-local function announce()
-	local channel = groupChannel()
-	if channel and C_ChatInfo and C_ChatInfo.SendAddonMessage then
-		pcall(C_ChatInfo.SendAddonMessage, PREFIX, "L:" .. reader, channel)
+-- Whether a chat line is the player's own: by GUID where the event gives it, by name otherwise, the
+-- name read now (at login the client may not know it yet).
+local function mine(name, guid)
+	if guid and guid ~= "" and UnitGUID then
+		local own = UnitGUID("player")
+		if own then return guid == own end
 	end
+	me = short(UnitName("player")) or me
+	return name == me
 end
 
 -- ---------------------------------------------------------------- reading
@@ -283,16 +271,15 @@ local shown = {} -- chat frame -> line ids already followed by their translation
 local function filter(frame, event, msg, author, ...)
 	if not db or not db.on then return false end
 	local name = short(author)
-	if not name or name == me then return false end
-	local channelBase, lineID = select(7, ...), select(9, ...)
+	local channelBase, lineID, guid = select(7, ...), select(9, ...), select(10, ...)
+	if not name or mine(name, guid) then return false end
 	if not wanted(event, channelBase) then return false end
 	local line
 	if lineID and last.id == lineID then
 		line = last.line
 	else
-		local text, from = ns.translate(msg)
+		local text = ns.translate(msg)
 		if text then
-			if from and from ~= reader then guessed[name] = from end
 			line = "|cff" .. color() .. "» " .. name .. " : " .. text:gsub("|", "||") .. "|r"
 		end
 		last.id, last.line = lineID, line
@@ -322,9 +309,6 @@ end
 local function refresh()
 	if not panel then return end
 	if visible() then
-		local names = {}
-		for _, l in ipairs(ns.groupLanguages()) do names[#names + 1] = l:upper() end
-		panel.langs:SetText(table.concat(names, " · "))
 		panel:Show()
 	else
 		panel:Hide()
@@ -370,8 +354,9 @@ local function makePanel()
 	local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 12, -10)
 	title:SetText("|cff" .. color() .. "Polyglotte|r")
-	f.langs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	f.langs:SetPoint("LEFT", title, "RIGHT", 8, 0)
+	local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	hint:SetPoint("LEFT", title, "RIGHT", 8, 0)
+	hint:SetText(L("sends in English", "envoie en anglais"))
 
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", 2, 2)
@@ -394,10 +379,8 @@ local function makePanel()
 		b:SetScript("OnEnter", function(self)
 			if not GameTooltip then return end
 			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-			GameTooltip:AddLine(L("Sends, in the group's languages:", "Envoie, dans les langues du groupe :"))
-			for _, l in ipairs(ns.groupLanguages()) do
-				if e.say[l] then GameTooltip:AddLine(e.say[l], 1, 1, 1) end
-			end
+			GameTooltip:AddLine(L("Sends to the group:", "Envoie au groupe :"))
+			GameTooltip:AddLine(e.say.en, 1, 1, 1)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -441,7 +424,6 @@ local function command(msg)
 			return help()
 		end
 		reader = db.lang or LOCALES[GetLocale()] or "en"
-		announce()
 		return say(NAMES[reader])
 	elseif verb == "couleur" or verb == "color" or verb == "colour" then
 		local hex = rest:match("^#?(%x%x%x%x%x%x)$")
@@ -464,7 +446,6 @@ local function soon()
 	pending = true
 	C_Timer.After(2, function()
 		pending = nil
-		announce()
 		refresh()
 	end)
 end
@@ -486,24 +467,15 @@ events:SetScript("OnEvent", function(_, event, ...)
 				"est actif : les mots du groupe de donjon s'affichent dans ta langue, dans cette couleur. /trad pour les options."))
 		end
 		refresh()
-	elseif event == "CHAT_MSG_ADDON" then
-		local prefix, text, _, sender = ...
-		if prefix ~= PREFIX then return end
-		local l = text and text:match("^L:(%a%a)$")
-		local name = short(sender)
-		if l and NAMES[l] and name and name ~= me then spoken[name] = l end
-		refresh()
 	else
 		soon()
 	end
 end)
 events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("CHAT_MSG_ADDON")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 build()
-if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
 if ChatFrame_AddMessageEventFilter then
 	for _, e in ipairs({
 		"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",

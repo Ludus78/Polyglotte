@@ -1,11 +1,11 @@
 ## Interface: 16001
 ## Title: Polyglotte
-## Notes: Dungeon group translator: what your group writes in French, English, German, Spanish or Russian shows in your language, in turquoise, and a panel sends the usual calls (ready, wait, mana, kick...) in every language of the group. Works offline. /trad
-## Notes-frFR: Traducteur de groupe de donjon : ce que ton groupe écrit en français, anglais, allemand, espagnol ou russe s'affiche dans ta langue, en turquoise, et un panneau envoie les phrases habituelles (prêts, attendez, mana, kick...) dans toutes les langues du groupe. Sans internet. /trad
-## Notes-deDE: Übersetzer für Dungeongruppen: was deine Gruppe auf Französisch, Englisch, Deutsch, Spanisch oder Russisch schreibt, erscheint in deiner Sprache, in Türkis, und ein Fenster sendet die üblichen Ansagen in allen Sprachen der Gruppe. /trad
-## Notes-esES: Traductor para grupos de mazmorra: lo que tu grupo escribe en francés, inglés, alemán, español o ruso aparece en tu idioma, en turquesa, y un panel envía las frases habituales en todos los idiomas del grupo. /trad
-## Notes-ruRU: Переводчик для группы в подземелье: то, что пишет группа на французском, английском, немецком, испанском или русском, показывается на вашем языке бирюзовым, а панель отправляет обычные фразы на всех языках группы. /trad
-## Version: 1.0.1
+## Notes: Dungeon group translator: what your group writes in French, English, German, Spanish or Russian shows in your language, in turquoise, and a panel sends the usual calls (ready, wait, mana, kick...) in English. Works offline. /trad
+## Notes-frFR: Traducteur de groupe de donjon : ce que ton groupe écrit en français, anglais, allemand, espagnol ou russe s'affiche dans ta langue, en turquoise, et un panneau envoie les phrases habituelles (prêts, attendez, mana, kick...) en anglais. Sans internet. /trad
+## Notes-deDE: Übersetzer für Dungeongruppen: was deine Gruppe auf Französisch, Englisch, Deutsch, Spanisch oder Russisch schreibt, erscheint in deiner Sprache, in Türkis, und ein Fenster sendet die üblichen Ansagen auf Englisch. /trad
+## Notes-esES: Traductor para grupos de mazmorra: lo que tu grupo escribe en francés, inglés, alemán, español o ruso aparece en tu idioma, en turquesa, y un panel envía las frases habituales en inglés. /trad
+## Notes-ruRU: Переводчик для группы в подземелье: то, что пишет группа на французском, английском, немецком, испанском или русском, показывается на вашем языке бирюзовым, а панель отправляет обычные фразы на английском. /trad
+## Version: 1.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## SavedVariables: PolyglotteDB
 
