@@ -210,10 +210,17 @@ end
 
 -- ---------------------------------------------------------------- saying
 
+local function open(v)
+	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+	return v
+end
 local function L(en, fr) return reader == "fr" and fr or en end
 local function color() return (db and db.color) or COLOR end
 local function say(text) print("|cff" .. color() .. "Polyglotte|r " .. text) end
-local function short(name) return name and (Ambiguate and Ambiguate(name, "short") or name:match("^[^-]+")) or nil end
+local function short(name)
+	name = open(name)
+	return type(name) == "string" and (Ambiguate and Ambiguate(name, "short") or name:match("^[^-]+")) or nil
+end
 
 local function inInstance()
 	local inside = IsInInstance and IsInInstance()
@@ -235,16 +242,20 @@ function ns.send(id)
 	if not entry then return end
 	local channel = groupChannel()
 	if not channel then return say(L("you are not in a group.", "tu n'es pas en groupe.")) end
+	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+		return say(L("chat is locked during this fight.", "le chat est verrouillé pendant ce combat."))
+	end
 	-- The namespaced call where the client has it, the old global otherwise.
 	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G["SendChatMessage"]
-	send(entry.say.en, channel)
+	if send then pcall(send, entry.say.en, channel) end
 end
 
 -- Whether a chat line is the player's own: by GUID where the event gives it, by name otherwise, the
 -- name read now (at login the client may not know it yet).
 local function mine(name, guid)
-	if guid and guid ~= "" and UnitGUID then
-		local own = UnitGUID("player")
+	guid = open(guid)
+	if type(guid) == "string" and guid ~= "" and UnitGUID then
+		local own = open(UnitGUID("player"))
 		if own then return guid == own end
 	end
 	me = short(UnitName("player")) or me
@@ -270,8 +281,12 @@ local shown = {} -- chat frame -> line ids already followed by their translation
 
 local function filter(frame, event, msg, author, ...)
 	if not db or not db.on then return false end
+	msg = open(msg)
+	if type(msg) ~= "string" then return false end
 	local name = short(author)
-	local channelBase, lineID, guid = select(7, ...), select(9, ...), select(10, ...)
+	local channelBase = open(select(7, ...))
+	local lineID = open(select(9, ...))
+	local guid = open(select(10, ...))
 	if not name or mine(name, guid) then return false end
 	if not wanted(event, channelBase) then return false end
 	local line
@@ -476,13 +491,14 @@ events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 build()
-if ChatFrame_AddMessageEventFilter then
+local addFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+if addFilter then
 	for _, e in ipairs({
 		"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
 		"CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_SAY", "CHAT_MSG_YELL",
 		"CHAT_MSG_CHANNEL",
 	}) do
-		ChatFrame_AddMessageEventFilter(e, filter)
+		addFilter(e, filter)
 	end
 end
 
