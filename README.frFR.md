@@ -6,6 +6,7 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - Les annonces et l'argot de donjon : pull, pause mana, kick, CC, « ta pull toute l'armée », « esperad », « жду ману »...
 - Les classes, les rôles, le vocabulaire du butin, et le nom et le surnom de chaque donjon de WoW Forever (SFK, BRD, Deadmines, Todesminen...).
 - Le chemin vers un donjon : zones et villes (les Tarides, Baie-du-Butin, Orgrimmar), portails, vol, « pas d'invocation », « comment on y va ».
+- Avec Petit Œil installé, les mots qu'il ne connaît pas encore dans le chat de ton groupe vont à Petit Œil, un par un, jamais la phrase, ni qui l'a écrite, ni un chuchotement, ni un nom. WowAddons ne les envoie que si tu as coché sa case : le dictionnaire apprend ainsi les mots que les joueurs écrivent vraiment.
 - Seulement ce qu'il comprend : une phrase dont il ne connaît pas la plupart des mots reste telle qu'elle a été écrite, plutôt qu'à moitié traduite. Ce que tu écris toi-même n'est jamais traduit.
 
 ## Le panneau

@@ -222,6 +222,71 @@ function ns.translate(msg, to)
 	return table.concat(out) .. tail, lang
 end
 
+-- A word the dictionary may one day hold: folded Latin or Cyrillic letters only, 2 to 30 of them.
+local function plainWord(w)
+	local rest, latin = w:gsub("[a-z]", "")
+	local rest2, low = rest:gsub("\208[\176-\191]", "")
+	local rest3, high = rest2:gsub("\209[\128-\143]", "")
+	local n = latin + low + high
+	return rest3 == "" and n >= 2 and n <= 30
+end
+-- A capital, Latin (A-Z, À-Þ) or Cyrillic (Ѐ-Я): the word may be a name.
+local function capital(s) return s:find("^[A-Z]") or s:find("^\195[\128-\158]") or s:find("^\208[\128-\175]") end
+
+--- The words of `msg` that the dictionary does not know, for the dictionary to grow: each alone, once,
+--- in no order, so the line cannot be put back together. The language they were read as: Russian for
+--- a line in Cyrillic, else the language most of its known words are in, clearly; nil (and no words)
+--- when it is the reader's own or cannot be told. `skip` holds folded names to leave out (the writer,
+--- the group); a capitalised word, wherever it stands, may be a name and is left out too.
+function ns.unknownWords(msg, to, skip)
+	to = to or reader
+	local toks = tokens(plain(msg or ""))
+	local unknownAt, from, cyrillic, link, i = {}, {}, 0, false, 1
+	while i <= #toks do
+		local t = toks[i]
+		if t.sep:find("%[[^%]]*$") then link = true elseif t.sep:find("%]") then link = false end
+		if t.norm:find("[\208\209]") then cyrillic = cyrillic + 1 end
+		local found, size = longest(toks, i)
+		if found then
+			for _, f in ipairs(found) do
+				if f.lang ~= "all" then from[f.lang] = (from[f.lang] or 0) + 1 end
+			end
+			i = i + size
+		else
+			local w = t.norm
+			if not link and plainWord(w) and not (skip and skip[w]) and not capital(t.text) then
+				unknownAt[i] = w
+			end
+			i = i + 1
+		end
+	end
+	local lang
+	if cyrillic > 0 and cyrillic * 2 >= #toks then
+		lang = "ru"
+	else
+		local best, second = 0, 0
+		for l, n in pairs(from) do
+			if n > best then lang, best, second = l, n, best elseif n > second then second = n end
+		end
+		if best < 2 or best == second then lang = nil end
+	end
+	if not lang or lang == to then return nil end
+	local list, seen = {}, {}
+	for k = 1, #toks do
+		local w = unknownAt[k]
+		if w and not seen[w] then
+			seen[w] = true
+			list[#list + 1] = w
+		end
+	end
+	if #list == 0 then return nil end
+	for k = #list, 2, -1 do
+		local j = math.random(k)
+		list[k], list[j] = list[j], list[k]
+	end
+	return lang, list
+end
+
 -- ---------------------------------------------------------------- saying
 
 local function open(v)
@@ -290,6 +355,31 @@ local function wanted(event, channelBase)
 	return true
 end
 
+-- The words of a line the dictionary does not know, handed to Petit Œil when it is installed: it
+-- notes them, and WowAddons sends them only when the player ticked its box. The group's chat only (no
+-- whisper, /say, /yell nor public channel); never the writer, the group's names, the line nor the channel.
+local GROUP = {
+	CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true, CHAT_MSG_RAID = true, CHAT_MSG_RAID_LEADER = true,
+	CHAT_MSG_RAID_WARNING = true, CHAT_MSG_INSTANCE_CHAT = true, CHAT_MSG_INSTANCE_CHAT_LEADER = true,
+}
+local function collect(event, msg, name)
+	if not GROUP[event] then return end
+	local api = type(PetitOeilAPI) == "table" and PetitOeilAPI.word
+	if type(api) ~= "function" then return end
+	-- WoW Forever names may have a first name and a surname: each of their words is left out.
+	local skip = {}
+	local function leave(n)
+		if n then for w in fold(n):gmatch("[%w\128-\255]+") do skip[w] = true end end
+	end
+	leave(name)
+	me = short(UnitName("player")) or me
+	leave(me)
+	local raid = IsInRaid and IsInRaid()
+	for k = 1, raid and 40 or 4 do leave(short(UnitName((raid and "raid" or "party") .. k))) end
+	local lang, words = ns.unknownWords(msg, nil, skip)
+	for _, w in ipairs(words or {}) do pcall(api, w, lang) end
+end
+
 local last = { id = nil, line = nil }
 local shown = {} -- chat frame -> line ids already followed by their translation
 
@@ -307,6 +397,7 @@ local function filter(frame, event, msg, author, ...)
 	if lineID and last.id == lineID then
 		line = last.line
 	else
+		if lineID then collect(event, msg, name) end
 		local text = ns.translate(msg)
 		if text then
 			line = "|cff" .. color() .. "» " .. name .. " : " .. text:gsub("|", "||") .. "|r"
