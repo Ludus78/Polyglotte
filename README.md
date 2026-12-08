@@ -5,6 +5,7 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - The group, raid and instance chat, whispers, the group-finding channel, and /say or /yell inside a dungeon.
 - Dungeon calls and slang: pull, wait for mana, kick, CC, "ta pull toute l'armée", "esperad", "жду ману"...
 - Classes, roles, loot words, and every WoW Forever dungeon's name and nickname (SFK, BRD, Mortemines, Todesminen...).
+- The way to a dungeon: zones and cities (the Barrens, Booty Bay, Orgrimmar), portals, flying, "no summons", "how do we get there".
 - Only what it understands: a sentence whose words it mostly does not know stays as it was written, rather than half translated. What you write yourself is never translated.
 
 ## The panel

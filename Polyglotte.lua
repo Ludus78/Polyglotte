@@ -24,7 +24,6 @@ local me
 local index = {} -- first word of a form -> the forms that start with it, longest first
 local own = {} -- language -> its forms, folded
 local neutral = {} -- forms every player reads the same
-local common = {} -- the common words of every language
 local commonOf = {} -- language -> its own common words
 local panel
 
@@ -88,7 +87,7 @@ end
 local function forms(list)
 	local out = {}
 	for raw in (list or ""):gmatch("[^;]+") do
-		raw = raw:gsub("^%s+", ""):gsub("%s+$", "")
+		raw = raw:gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
 		local words = {}
 		for _, t in ipairs((tokens(plain(raw)))) do words[#words + 1] = t.norm end
 		if #words > 0 then out[#out + 1] = { raw = raw, words = words, key = table.concat(words, " ") } end
@@ -122,10 +121,24 @@ local function build()
 	for l, words in pairs(ns.COMMON) do
 		commonOf[l] = {}
 		for w in words:gmatch("%S+") do
-			common[fold(w)] = true
 			commonOf[l][fold(w)] = true
 		end
 	end
+end
+
+-- A single word that is a common word of a language none of the matched forms belong to is a
+-- coincidence: a Spanish "los" is not a German "los". A Russian "и" is only Russian.
+local function coincidence(key, found)
+	for l, words in pairs(commonOf) do
+		if words[key] then
+			local ofL = false
+			for _, f in ipairs(found) do
+				if f.lang == l then ofL = true break end
+			end
+			if not ofL then return true end
+		end
+	end
+	return false
 end
 
 -- The longest form starting at word i: its length and the forms that match there.
@@ -150,10 +163,11 @@ local function longest(toks, i)
 end
 
 -- How the reader's sentence reads inside another: no trailing "!" or "?", no opening "¿" or "¡", and,
--- for a phrase (not a dungeon's name), a lowercase first letter after the start.
+-- for a phrase (not a dungeon's or a zone's name), a lowercase first letter after the start. Spaces are
+-- named, not %s: on Windows the C library takes byte 0xA0 (the end of "à") for a space.
 local function inline(entry, text, first)
-	text = text:gsub("^\194[\161\191]", ""):gsub("[%s!%?%.]+$", "")
-	if not first and not entry.id:match("^d_") then
+	text = text:gsub("^\194[\161\191]", ""):gsub("[ \t!%?%.]+$", "")
+	if not first and not entry.id:match("^[dz]_") then
 		text = text:gsub("^([A-Z])([a-z])", function(a, b) return ascii(a) .. b end)
 	end
 	return text
@@ -182,7 +196,7 @@ function ns.translate(msg, to)
 		else
 			words = words + size
 			local key = found[1].key
-			local known = neutral[key] or own[to][key] or (size == 1 and common[key])
+			local known = neutral[key] or own[to][key] or (size == 1 and coincidence(key, found))
 			local entry = found[1].entry
 			local text = not known and (entry.say[to] or entry.say.en)
 			if text and fold(text):gsub("[^%w\128-\255]+", " "):gsub("^ ", ""):gsub(" $", "") == key then text = nil end
@@ -417,7 +431,7 @@ local function help()
 end
 
 local function command(msg)
-	msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	msg = (msg or ""):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
 	local verb, rest = msg:match("^(%S*)%s*(.-)$")
 	verb = fold(verb or "")
 	if verb == "on" or verb == "off" then

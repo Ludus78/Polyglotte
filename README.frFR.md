@@ -5,6 +5,7 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - Le chat de groupe, de raid et d'instance, les chuchotements, le canal de recherche de groupe, et /dire ou /crier dans un donjon.
 - Les annonces et l'argot de donjon : pull, pause mana, kick, CC, « ta pull toute l'armée », « esperad », « жду ману »...
 - Les classes, les rôles, le vocabulaire du butin, et le nom et le surnom de chaque donjon de WoW Forever (SFK, BRD, Deadmines, Todesminen...).
+- Le chemin vers un donjon : zones et villes (les Tarides, Baie-du-Butin, Orgrimmar), portails, vol, « pas d'invocation », « comment on y va ».
 - Seulement ce qu'il comprend : une phrase dont il ne connaît pas la plupart des mots reste telle qu'elle a été écrite, plutôt qu'à moitié traduite. Ce que tu écris toi-même n'est jamais traduit.
 
 ## Le panneau
