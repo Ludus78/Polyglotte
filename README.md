@@ -6,8 +6,9 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - Dungeon calls and slang: pull, wait for mana, kick, CC, "ta pull toute l'armée", "esperad", "жду ману"...
 - Classes, roles, loot words, and every WoW Forever dungeon's name and nickname (SFK, BRD, Mortemines, Todesminen...).
 - The way to a dungeon: zones and cities (the Barrens, Booty Bay, Orgrimmar), portals, flying, "no summons", "how do we get there".
+- Everything else, word for word: the 15,000 most used words of each language and their forms (a verb's conjugation, a Russian noun's cases). The result is rough ("vie est précieux" for "Life is precious"), but you get the gist. The dungeon sentences above always come first.
 - With Petit Œil installed, the words it does not know yet in your group's chat go to Petit Œil, one by one, never the sentence, who wrote it, a whisper nor a name. WowAddons sends them only if you ticked its box, so the dictionary can learn the words players really write.
-- Only what it understands: a sentence whose words it mostly does not know stays as it was written, rather than half translated. What you write yourself is never translated.
+- Only what it understands: a sentence whose words it mostly does not know stays as it was written, rather than half translated. A name inside a sentence (a player's) stays as it is. What you write yourself is never translated.
 
 ## The panel
 
@@ -21,3 +22,7 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - `/trad lang fr` (en, de, es, ru, auto) the language you read.
 - `/trad color 2ee6d6` the colour of the translations.
 - `/trad test <text>` what Polyglotte shows for a text.
+
+## Sources
+
+The word list (`Lexicon.lua`, made by `tools/polyglotte-lexicon.py`) comes from [Wiktionary](https://en.wiktionary.org), as extracted by [kaikki.org](https://kaikki.org), and the word frequencies of [FrequencyWords](https://github.com/hermitdave/FrequencyWords), both under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/): `Lexicon.lua` is under that licence too.

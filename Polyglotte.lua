@@ -64,7 +64,7 @@ end
 local function plain(s)
 	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
 	s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", "")
-	s = s:gsub("\226\128[\152\153]", "'"):gsub("\226\128[\156\157]", '"'):gsub("\226\128\166", "...")
+	s = s:gsub("\226\128[\152\153\154]", "'"):gsub("\226\128[\156\157\158]", '"'):gsub("\226\128\166", "...")
 	s = s:gsub("\194[\171\187]", '"'):gsub("\194\191", "?"):gsub("\194\161", "!"):gsub("\194\160", " ")
 	return s
 end
@@ -141,6 +141,69 @@ local function coincidence(key, found)
 	return false
 end
 
+-- ---------------------------------------------------------------- the word list
+
+-- Lexicon.lua: each language's most used words, with their word in the others, for what the sentences above do
+-- not cover. A language is read the first time a message needs it.
+local FIELD = { en = 1, fr = 2, de = 3, es = 4, ru = 5 }
+local lexicon = {} -- language -> folded form -> "en|fr|de|es|ru"
+local function lexiconOf(l)
+	local t = lexicon[l]
+	if t then return t end
+	t = {}
+	for line in ((ns.LEXICON and ns.LEXICON[l]) or ""):gmatch("[^\n]+") do
+		local list, words = line:match("^([^|]+)|(.*)$")
+		if list then
+			for f in list:gmatch("[^;]+") do t[f] = words end
+		end
+	end
+	if ns.LEXICON then ns.LEXICON[l] = nil end -- read once: the text is no longer needed
+	lexicon[l] = t
+	return t
+end
+
+-- "house|maison|Haus|casa|дом" read in "fr": "maison"; nil when the line has none.
+local function wordIn(words, to)
+	local i = 0
+	for w in (words .. "|"):gmatch("([^|]*)|") do
+		i = i + 1
+		if i == FIELD[to] then return w ~= "" and w or nil end
+	end
+end
+
+-- The language a message is written in, by its words: each counts for every language that has it, a word
+-- several share less. nil when none stands out.
+local function languageOf(toks)
+	local score = {}
+	for _, t in ipairs(toks) do
+		local w = t.norm
+		if not neutral[w] and not w:match("^%d+$") then
+			local has, n = {}, 0
+			for _, l in ipairs(LANGS) do
+				if own[l][w] or lexiconOf(l)[w] then has[#has + 1] = l n = n + 1 end
+			end
+			for _, l in ipairs(has) do score[l] = (score[l] or 0) + 1 / n end
+		end
+	end
+	local lang, best, second = nil, 0, 0
+	for l, s in pairs(score) do
+		if s > best then lang, best, second = l, s, best elseif s > second then second = s end
+	end
+	if best < 1 or best == second then return nil end
+	return lang
+end
+
+-- The longest run of words from word i (`most` at most) the word list of `l` holds: its words and its length.
+local function lexiconAt(toks, i, l, most)
+	local list = lexiconOf(l)
+	for n = math.min(most or 3, #toks - i + 1), 1, -1 do
+		local parts = {}
+		for k = i, i + n - 1 do parts[#parts + 1] = toks[k].norm end
+		local words = list[table.concat(parts, " ")]
+		if words then return words, n end
+	end
+end
+
 -- The longest form starting at word i: its length and the forms that match there.
 local function longest(toks, i)
 	local found, size = nil, 0
@@ -181,12 +244,64 @@ function ns.translate(msg, to)
 	local toks, tail = tokens(plain(msg or ""))
 	local out, i, changed, from = {}, 1, false, {}
 	local words, unknown, link = 0, 0, false
+	-- The word list helps only a message in another language than the reader's.
+	local src = languageOf(toks)
+	if src == to then src = nil end
+	-- A line in capitals is shouted, not full of names.
+	local shouted = true
+	for _, t in ipairs(toks) do
+		if t.text == t.norm and t.norm:find("[%a\128-\255]") then shouted = false break end
+	end
+	-- A run of the word list's words stops before a link, the end of a sentence and a dictionary sentence:
+	-- those come first.
+	local function most(at)
+		local n = 1
+		for k = at + 1, math.min(at + 2, #toks) do
+			if toks[k].sep:find("[%[%]%.!%?]") or longest(toks, k) then break end
+			n = n + 1
+		end
+		return n
+	end
 	while i <= #toks do
 		local found, size = longest(toks, i)
 		local t = toks[i]
 		-- An item's or a quest's name between brackets is a name, not words to understand.
 		if t.sep:find("%[[^%]]*$") then link = true elseif t.sep:find("%]") then link = false end
-		if not found then
+		-- A sentence's word that is only a coincidence ("si" in a French line) reads as the line's language.
+		if found and size == 1 and src and not own[to][found[1].key] and coincidence(found[1].key, found)
+			and lexiconAt(toks, i, src) then
+			found = nil
+		end
+		local lex, lexSize
+		-- A capital inside a sentence is a name ("Tom", a player), German nouns and "I" aside: kept as it is,
+		-- neither understood nor unknown.
+		local name = i > 1 and src ~= "de" and t.text ~= "I" and not shouted and not t.sep:find("[%.!%?]")
+			and (t.text:find("^[A-Z]") or t.text:find("^\195[\128-\158]") or t.text:find("^\208[\128-\175]"))
+		if not found and src and not link and not name then lex, lexSize = lexiconAt(toks, i, src, most(i)) end
+		if not found and name and src then
+			out[#out + 1] = t.sep .. t.text
+			i = i + 1
+		elseif lex then
+			words = words + lexSize
+			local text = wordIn(lex, to)
+			local original = {}
+			for k = i, i + lexSize - 1 do original[#original + 1] = (k == i and "" or toks[k].sep) .. toks[k].text end
+			local key = {}
+			for k = i, i + lexSize - 1 do key[#key + 1] = toks[k].norm end
+			if text == "-" then
+				-- A word the reader's language goes without (an article in Russian): understood, left out.
+				from[src] = (from[src] or 0) + 1
+			elseif text and fold(text):gsub("[^%w\128-\255]+", " "):gsub("^ ", ""):gsub(" $", "") ~= table.concat(key, " ") then
+				out[#out + 1] = t.sep .. text
+				changed = true
+				from[src] = (from[src] or 0) + 1
+			else
+				out[#out + 1] = t.sep .. table.concat(original)
+				-- No word for the reader: still a word of a language the reader may not know.
+				if not text then unknown = unknown + lexSize end
+			end
+			i = i + lexSize
+		elseif not found then
 			out[#out + 1] = t.sep .. t.text
 			if not link and not t.norm:match("^%d+$") then
 				words = words + 1
@@ -219,7 +334,8 @@ function ns.translate(msg, to)
 	for l, n in pairs(from) do
 		if n > best then lang, best = l, n end
 	end
-	return table.concat(out) .. tail, lang
+	-- A first word left out (a Russian reader's "a") leaves the space before the next one.
+	return (table.concat(out) .. tail):gsub("^ +", ""), lang
 end
 
 -- A word the dictionary may one day hold: folded Latin or Cyrillic letters only, 2 to 30 of them.
@@ -271,10 +387,10 @@ function ns.unknownWords(msg, to, skip)
 		if best < 2 or best == second then lang = nil end
 	end
 	if not lang or lang == to then return nil end
-	local list, seen = {}, {}
+	local list, seen, known = {}, {}, lexiconOf(lang)
 	for k = 1, #toks do
 		local w = unknownAt[k]
-		if w and not seen[w] then
+		if w and not seen[w] and not known[w] then
 			seen[w] = true
 			list[#list + 1] = w
 		end
@@ -587,6 +703,10 @@ events:SetScript("OnEvent", function(_, event, ...)
 				"est actif : les mots du groupe de donjon s'affichent dans ta langue, dans cette couleur. /trad pour les options."))
 		end
 		refresh()
+		-- The word list, one language a second once loaded, rather than all of it on the first message.
+		for k, l in ipairs(LANGS) do
+			C_Timer.After(1 + k, function() lexiconOf(l) end)
+		end
 	else
 		soon()
 	end

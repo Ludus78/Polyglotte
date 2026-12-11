@@ -6,8 +6,9 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - Les annonces et l'argot de donjon : pull, pause mana, kick, CC, « ta pull toute l'armée », « esperad », « жду ману »...
 - Les classes, les rôles, le vocabulaire du butin, et le nom et le surnom de chaque donjon de WoW Forever (SFK, BRD, Deadmines, Todesminen...).
 - Le chemin vers un donjon : zones et villes (les Tarides, Baie-du-Butin, Orgrimmar), portails, vol, « pas d'invocation », « comment on y va ».
+- Tout le reste, mot à mot : les 15 000 mots les plus utilisés de chaque langue et leurs formes (la conjugaison d'un verbe, les cas d'un nom russe). Le résultat est approximatif (« life is precious » donne « vie est précieux »), mais on comprend l'idée. Les phrases de donjon ci-dessus passent toujours en premier.
 - Avec Petit Œil installé, les mots qu'il ne connaît pas encore dans le chat de ton groupe vont à Petit Œil, un par un, jamais la phrase, ni qui l'a écrite, ni un chuchotement, ni un nom. WowAddons ne les envoie que si tu as coché sa case : le dictionnaire apprend ainsi les mots que les joueurs écrivent vraiment.
-- Seulement ce qu'il comprend : une phrase dont il ne connaît pas la plupart des mots reste telle qu'elle a été écrite, plutôt qu'à moitié traduite. Ce que tu écris toi-même n'est jamais traduit.
+- Seulement ce qu'il comprend : une phrase dont il ne connaît pas la plupart des mots reste telle qu'elle a été écrite, plutôt qu'à moitié traduite. Un nom dans une phrase (celui d'un joueur) reste tel quel. Ce que tu écris toi-même n'est jamais traduit.
 
 ## Le panneau
 
@@ -21,3 +22,7 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - `/trad langue fr` (en, de, es, ru, auto) la langue que tu lis.
 - `/trad couleur 2ee6d6` la couleur des traductions.
 - `/trad test <texte>` ce que Polyglotte affiche pour un texte.
+
+## Sources
+
+La liste de mots (`Lexicon.lua`, faite par `tools/polyglotte-lexicon.py`) vient du [Wiktionnaire](https://en.wiktionary.org), extrait par [kaikki.org](https://kaikki.org), et des fréquences de mots de [FrequencyWords](https://github.com/hermitdave/FrequencyWords), tous deux sous licence [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/) : `Lexicon.lua` est sous cette licence aussi.
