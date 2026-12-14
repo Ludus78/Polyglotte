@@ -13,7 +13,7 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 ## Le panneau
 
 - Il s'affiche par défaut en groupe ou en donjon, avec les phrases habituelles : Prêts ?, Attendez !, Pause mana, Je pull, Kick !, Contrôlez !, Merci...
-- Ses boutons sont dans ta langue ; un clic envoie la phrase en anglais, la langue que tout le groupe lit.
+- Ses boutons sont dans ta langue ; un clic envoie la phrase en anglais, la langue que tout le groupe lit, et ton chat dit ce qui a été envoyé (« Envoyé : Mana break »), pour toi seul.
 - Son X le cache ; `/trad panneau` le rouvre. Déplace-le où tu veux.
 
 ## Commandes
@@ -21,6 +21,7 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - `/trad` les options ; `/trad on` ou `off`.
 - `/trad langue fr` (en, de, es, ru, auto) la langue que tu lis.
 - `/trad couleur 2ee6d6` la couleur des traductions.
+- `/trad nontraduit` activé par défaut : une ligne dans une autre langue qui n'a pas pu être traduite affiche une courte ligne grise qui le dit (« (non traduit : trop de mots inconnus) ») ; les lignes dans ta langue restent silencieuses.
 - `/trad test <texte>` ce que Polyglotte affiche pour un texte.
 
 ## Sources

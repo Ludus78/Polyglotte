@@ -13,7 +13,7 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 ## The panel
 
 - It shows by default in a group or a dungeon, with the usual calls: Ready?, Wait!, Mana break, Pulling, Interrupt!, Crowd control!, Thanks...
-- Its buttons are in your language; a click sends the sentence in English, the language the whole group reads.
+- Its buttons are in your language; a click sends the sentence in English, the language the whole group reads, and your chat says what was sent ("Sent: Mana break"), for you only.
 - Its X hides it; `/trad panel` brings it back. Drag it where you like.
 
 ## Commands
@@ -21,6 +21,7 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - `/trad` the options; `/trad on` or `off`.
 - `/trad lang fr` (en, de, es, ru, auto) the language you read.
 - `/trad color 2ee6d6` the colour of the translations.
+- `/trad untranslated` on by default: a line in another language that could not be translated shows a short grey line saying so ("(not translated: too many unknown words)"); lines in your language stay silent.
 - `/trad test <text>` what Polyglotte shows for a text.
 
 ## Sources

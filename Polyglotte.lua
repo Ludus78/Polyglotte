@@ -238,7 +238,9 @@ end
 
 --- Translates `msg` for `to`: the message with the words of another language in that one, and the
 --- language they came from; nil when nothing in it is foreign to the reader, or when too many of its
---- words are unknown to the dictionary for the result to read as a sentence.
+--- words are unknown to the dictionary for the result to read as a sentence. In that last case, for a
+--- line that is not in the reader's language, nil, the language it seems to be in, and "unknown": the
+--- chat says the line was not translated and why, rather than nothing.
 function ns.translate(msg, to)
 	to = to or reader
 	local toks, tail = tokens(plain(msg or ""))
@@ -246,6 +248,7 @@ function ns.translate(msg, to)
 	local words, unknown, link = 0, 0, false
 	-- The word list helps only a message in another language than the reader's.
 	local src = languageOf(toks)
+	local seen = src
 	if src == to then src = nil end
 	-- A line in capitals is shouted, not full of names.
 	local shouted = true
@@ -329,11 +332,23 @@ function ns.translate(msg, to)
 			i = i + size
 		end
 	end
-	if not changed or unknown > words * UNKNOWN_SHARE then return nil end
 	local lang, best = nil, 0
 	for l, n in pairs(from) do
 		if n > best then lang, best = l, n end
 	end
+	if unknown > words * UNKNOWN_SHARE then
+		-- Another language than the reader's: by its words, by the few the dictionary turned, or, for a
+		-- reader of a Latin alphabet, by Cyrillic letters on most of its words.
+		local cyrillic = 0
+		for _, t in ipairs(toks) do
+			if t.norm:find("[\208\209]") then cyrillic = cyrillic + 1 end
+		end
+		local foreign = (seen and seen ~= to) or (not seen and changed)
+			or (to ~= "ru" and cyrillic > 0 and cyrillic * 2 >= #toks)
+		if foreign then return nil, (seen ~= to and seen) or (cyrillic > 0 and "ru") or lang, "unknown" end
+		return nil
+	end
+	if not changed then return nil end
 	-- A first word left out (a Russian reader's "a") leaves the space before the next one.
 	return (table.concat(out) .. tail):gsub("^ +", ""), lang
 end
@@ -412,6 +427,12 @@ end
 local function L(en, fr) return reader == "fr" and fr or en end
 local function color() return (db and db.color) or COLOR end
 local function say(text) print("|cff" .. color() .. "Polyglotte|r " .. text) end
+-- The game's own grey (a poor item's, 9d9d9d: 7.7:1 on the chat's black) for a line that says only why
+-- nothing was translated: read when looked for, never mistaken for a translation.
+local GREY = "9d9d9d"
+local function untranslated() return L("(not translated: too many unknown words)", "(non traduit : trop de mots inconnus)") end
+-- "» Kevin : " in French, "» Kevin: " in the other languages.
+local function byline(name) return "» " .. name .. L(": ", " : ") end
 local function short(name)
 	name = open(name)
 	return type(name) == "string" and (Ambiguate and Ambiguate(name, "short") or name:match("^[^-]+")) or nil
@@ -442,7 +463,10 @@ function ns.send(id)
 	end
 	-- The namespaced call where the client has it, the old global otherwise.
 	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G["SendChatMessage"]
-	if send then pcall(send, entry.say.en, channel) end
+	-- Once, in the player's own chat frame only: the click did something, and this is what the group read.
+	if send and pcall(send, entry.say.en, channel) then
+		say(L("Sent: ", "Envoyé : ") .. entry.say.en)
+	end
 end
 
 -- Whether a chat line is the player's own: by GUID where the event gives it, by name otherwise, the
@@ -514,9 +538,11 @@ local function filter(frame, event, msg, author, ...)
 		line = last.line
 	else
 		if lineID then collect(event, msg, name) end
-		local text = ns.translate(msg)
+		local text, _, why = ns.translate(msg)
 		if text then
-			line = "|cff" .. color() .. "» " .. name .. " : " .. text:gsub("|", "||") .. "|r"
+			line = "|cff" .. color() .. byline(name) .. text:gsub("|", "||") .. "|r"
+		elseif why and db.untranslated then
+			line = "|cff" .. GREY .. byline(name) .. untranslated() .. "|r"
 		end
 		last.id, last.line = lineID, line
 	end
@@ -634,6 +660,9 @@ local function help()
 	print(L("  /trad panel: show or hide the panel", "  /trad panneau : afficher ou masquer le panneau"))
 	print(L("  /trad lang fr | en | de | es | ru | auto", "  /trad langue fr | en | de | es | ru | auto"))
 	print(L("  /trad color RRGGBB (now ", "  /trad couleur RRGGBB (actuelle ") .. "|cff" .. color() .. color() .. "|r)")
+	print(L("  /trad untranslated: say when a line in another language could not be translated (now ",
+		"  /trad nontraduit : signaler une ligne dans une autre langue qui n'a pas pu être traduite (actuellement ")
+		.. (db.untranslated and L("on", "activé") or L("off", "désactivé")) .. ")")
 	print(L("  /trad test <text>: what Polyglotte shows for it", "  /trad test <texte> : ce que Polyglotte en affiche"))
 end
 
@@ -666,9 +695,15 @@ local function command(msg)
 		if not hex then return help() end
 		db.color = hex:lower()
 		return say(L("this colour.", "cette couleur."))
+	elseif verb == "nontraduit" or verb == "untranslated" then
+		db.untranslated = not db.untranslated
+		return say(db.untranslated
+			and L("lines that could not be translated are said, in grey.", "les lignes non traduites sont signalées, en gris.")
+			or L("lines that could not be translated stay silent.", "les lignes non traduites ne sont plus signalées."))
 	elseif verb == "test" then
-		local text = ns.translate(rest)
-		return say(text and ("» " .. text:gsub("|", "||")) or L("nothing to translate.", "rien à traduire."))
+		local text, _, why = ns.translate(rest)
+		if text then return say("» " .. text:gsub("|", "||")) end
+		return say(why and untranslated() or L("nothing to translate.", "rien à traduire."))
 	end
 	help()
 end
@@ -693,6 +728,9 @@ events:SetScript("OnEvent", function(_, event, ...)
 		db = PolyglotteDB
 		if db.on == nil then db.on = true end
 		if db.panel == nil then db.panel = true end
+		-- On by default: the player who meets an untranslated line is the one who does not know the
+		-- option exists. A group's chat is a few lines a minute, and only foreign lines that failed get one.
+		if db.untranslated == nil then db.untranslated = true end
 		reader = db.lang or LOCALES[GetLocale()] or "en"
 		me = short(UnitName("player"))
 		makePanel()
