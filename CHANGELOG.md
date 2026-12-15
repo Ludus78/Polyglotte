@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## 1.5.0
+
+- a Korean, Chinese, Portuguese or Italian client is told once that it reads English; /trad lang and /trad color update the panel at once; a wrong argument says what was wrong; new /trad scale and /trad reset; long button labels no longer cut; messages in German, Spanish and Russian too.
+
 ## 1.4.2
 
 - `/trad panel` shows the panel at the first try when it was on but hidden out of a group, instead of turning it off.

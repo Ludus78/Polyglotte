@@ -21,6 +21,7 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - `/trad` the options; `/trad on` or `off`.
 - `/trad lang fr` (en, de, es, ru, auto) the language you read.
 - `/trad color 2ee6d6` the colour of the translations.
+- `/trad scale 0.8` the panel size (0.6 to 1.5); `/trad reset` puts its size and place back.
 - `/trad untranslated` on by default: a line in another language that could not be translated shows a short grey line saying so ("(not translated: too many unknown words)"); lines in your language stay silent.
 - `/trad test <text>` what Polyglotte shows for a text.
 

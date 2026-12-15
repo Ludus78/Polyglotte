@@ -424,15 +424,144 @@ local function open(v)
 	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
 	return v
 end
-local function L(en, fr) return reader == "fr" and fr or en end
+-- What the addon says in chat and on the panel, in the five languages it reads; any other client reads
+-- English. Each row is {en, fr, de, es, ru}; %s is filled by T().
+local M = {
+	welcome = {
+		"is on: the dungeon group's words show in your language, in this colour. /trad for the options.",
+		"est actif : les mots du groupe de donjon s'affichent dans ta langue, dans cette couleur. /trad pour les options.",
+		"ist aktiv: die Worte der Dungeongruppe erscheinen in deiner Sprache, in dieser Farbe. /trad zeigt die Optionen.",
+		"está activo: las palabras del grupo de mazmorra aparecen en tu idioma, en este color. /trad muestra las opciones.",
+		"включён: слова группы в подземелье показываются на вашем языке этим цветом. /trad открывает настройки.",
+	},
+	-- A client in a language the addon does not read (ko, zh, pt, it...): said once, in English, with the way out.
+	foreign = {
+		"your game is in %s, which Polyglotte does not translate yet: it reads English. /trad lang fr | en | de | es | ru picks another.",
+	},
+	nogroup = {
+		"you are not in a group.", "tu n'es pas en groupe.", "du bist nicht in einer Gruppe.",
+		"no estás en un grupo.", "ты не в группе.",
+	},
+	locked = {
+		"chat is locked during this fight.", "le chat est verrouillé pendant ce combat.",
+		"der Chat ist in diesem Kampf gesperrt.", "el chat está bloqueado durante este combate.",
+		"чат заблокирован на время боя.",
+	},
+	sent = { "Sent: ", "Envoyé : ", "Gesendet: ", "Enviado: ", "Отправлено: " },
+	closed = {
+		"panel hidden. /trad panel brings it back.", "panneau masqué. /trad panneau pour le rouvrir.",
+		"Fenster ausgeblendet. /trad panel zeigt es wieder.", "panel oculto. /trad panel lo vuelve a mostrar.",
+		"панель скрыта. /trad panel вернёт её.",
+	},
+	hint = { "sends in English", "envoie en anglais", "sendet auf Englisch", "envía en inglés", "отправляет по-английски" },
+	tip = { "Sends to the group:", "Envoie au groupe :", "Sendet an die Gruppe:", "Envía al grupo:", "Отправляет группе:" },
+	untranslated = {
+		"(not translated: too many unknown words)", "(non traduit : trop de mots inconnus)",
+		"(nicht übersetzt: zu viele unbekannte Wörter)", "(sin traducir: demasiadas palabras desconocidas)",
+		"(не переведено: слишком много незнакомых слов)",
+	},
+	on = { "on.", "activé.", "an.", "activado.", "включено." },
+	off = { "off.", "désactivé.", "aus.", "desactivado.", "выключено." },
+	shown = { "panel shown.", "panneau affiché.", "Fenster angezeigt.", "panel mostrado.", "панель показана." },
+	hidden = { "panel hidden.", "panneau masqué.", "Fenster ausgeblendet.", "panel oculto.", "панель скрыта." },
+	colorOk = { "this colour.", "cette couleur.", "diese Farbe.", "este color.", "этот цвет." },
+	untrOn = {
+		"lines that could not be translated are said, in grey.", "les lignes non traduites sont signalées, en gris.",
+		"nicht übersetzte Zeilen werden grau gemeldet.", "las líneas sin traducir se avisan, en gris.",
+		"непереведённые строки отмечаются серым.",
+	},
+	untrOff = {
+		"lines that could not be translated stay silent.", "les lignes non traduites ne sont plus signalées.",
+		"nicht übersetzte Zeilen bleiben still.", "las líneas sin traducir ya no se avisan.",
+		"непереведённые строки не отмечаются.",
+	},
+	nothing = { "nothing to translate.", "rien à traduire.", "nichts zu übersetzen.", "nada que traducir.", "нечего переводить." },
+	scaleOk = { "panel scale %s.", "échelle du panneau %s.", "Fenstergröße %s.", "escala del panel %s.", "масштаб панели %s." },
+	resetOk = {
+		"panel position and scale reset.", "position et échelle du panneau réinitialisées.",
+		"Position und Größe des Fensters zurückgesetzt.", "posición y escala del panel restablecidas.",
+		"положение и масштаб панели сброшены.",
+	},
+	badLang = {
+		"language needed: fr, en, de, es, ru or auto (got: %s).", "langue attendue : fr, en, de, es, ru ou auto (reçu : %s).",
+		"Sprache nötig: fr, en, de, es, ru oder auto (erhalten: %s).", "falta el idioma: fr, en, de, es, ru o auto (recibido: %s).",
+		"нужен язык: fr, en, de, es, ru или auto (получено: %s).",
+	},
+	badColor = {
+		"a colour is 6 hex digits, like 2ee6d6 (got: %s).", "une couleur fait 6 chiffres hexadécimaux, comme 2ee6d6 (reçu : %s).",
+		"eine Farbe hat 6 Hex-Ziffern, z. B. 2ee6d6 (erhalten: %s).", "un color son 6 dígitos hexadecimales, como 2ee6d6 (recibido: %s).",
+		"цвет — 6 шестнадцатеричных цифр, например 2ee6d6 (получено: %s).",
+	},
+	badScale = {
+		"scale is a number from 0.6 to 1.5 (got: %s).", "l'échelle est un nombre de 0,6 à 1,5 (reçu : %s).",
+		"die Größe ist eine Zahl von 0,6 bis 1,5 (erhalten: %s).", "la escala es un número de 0,6 a 1,5 (recibido: %s).",
+		"масштаб — число от 0,6 до 1,5 (получено: %s).",
+	},
+	badVerb = {
+		"unknown command: %s.", "commande inconnue : %s.", "unbekannter Befehl: %s.", "comando desconocido: %s.",
+		"неизвестная команда: %s.",
+	},
+	hIntro = {
+		"translates the dungeon group's words into your language: ", "traduit les mots du groupe de donjon dans ta langue : ",
+		"übersetzt die Worte der Dungeongruppe in deine Sprache: ", "traduce las palabras del grupo de mazmorra a tu idioma: ",
+		"переводит слова группы в подземелье на ваш язык: ",
+	},
+	hOff = { " (off)", " (désactivé)", " (aus)", " (desactivado)", " (выкл.)" },
+	hPanel = {
+		"  /trad panel: show or hide the panel", "  /trad panneau : afficher ou masquer le panneau",
+		"  /trad panel: Fenster zeigen oder verbergen", "  /trad panel: mostrar u ocultar el panel",
+		"  /trad panel: показать или скрыть панель",
+	},
+	hLang = {
+		"  /trad lang fr | en | de | es | ru | auto", "  /trad langue fr | en | de | es | ru | auto",
+		"  /trad lang fr | en | de | es | ru | auto", "  /trad lang fr | en | de | es | ru | auto",
+		"  /trad lang fr | en | de | es | ru | auto",
+	},
+	hColor = {
+		"  /trad color RRGGBB (now ", "  /trad couleur RRGGBB (actuelle ", "  /trad color RRGGBB (jetzt ",
+		"  /trad color RRGGBB (ahora ", "  /trad color RRGGBB (сейчас ",
+	},
+	hScale = {
+		"  /trad scale 0.6-1.5 | reset: panel size and position", "  /trad echelle 0,6-1,5 | reset : taille et position du panneau",
+		"  /trad scale 0.6-1.5 | reset: Größe und Position des Fensters", "  /trad scale 0.6-1.5 | reset: tamaño y posición del panel",
+		"  /trad scale 0.6-1.5 | reset: размер и положение панели",
+	},
+	hUntr = {
+		"  /trad untranslated: say when a line in another language could not be translated (now ",
+		"  /trad nontraduit : signaler une ligne dans une autre langue qui n'a pas pu être traduite (actuellement ",
+		"  /trad untranslated: melden, wenn eine fremdsprachige Zeile nicht übersetzt werden konnte (jetzt ",
+		"  /trad untranslated: avisar cuando una línea en otro idioma no se pudo traducir (ahora ",
+		"  /trad untranslated: сообщать, если строку на другом языке не удалось перевести (сейчас ",
+	},
+	hTest = {
+		"  /trad test <text>: what Polyglotte shows for it", "  /trad test <texte> : ce que Polyglotte en affiche",
+		"  /trad test <Text>: was Polyglotte dazu anzeigt", "  /trad test <texto>: lo que Polyglotte muestra",
+		"  /trad test <текст>: что Polyglotte покажет",
+	},
+	yes = { "on", "activé", "an", "activado", "вкл." },
+	no = { "off", "désactivé", "aus", "desactivado", "выкл." },
+}
+local INDEX = { en = 1, fr = 2, de = 3, es = 4, ru = 5 }
+local function T(key, ...)
+	local row = M[key]
+	local text = row[INDEX[reader] or 1] or row[1]
+	if select("#", ...) > 0 then text = text:format(...) end
+	return text
+end
+-- What a player typed, safe to print (the chat reads a pipe as markup).
+local function typed(s)
+	s = tostring(s or "")
+	local out = (s == "" and "-" or s):gsub("|", "||")
+	return out
+end
 local function color() return (db and db.color) or COLOR end
 local function say(text) print("|cff" .. color() .. "Polyglotte|r " .. text) end
 -- The game's own grey (a poor item's, 9d9d9d: 7.7:1 on the chat's black) for a line that says only why
 -- nothing was translated: read when looked for, never mistaken for a translation.
 local GREY = "9d9d9d"
-local function untranslated() return L("(not translated: too many unknown words)", "(non traduit : trop de mots inconnus)") end
+local function untranslated() return T("untranslated") end
 -- "» Kevin : " in French, "» Kevin: " in the other languages.
-local function byline(name) return "» " .. name .. L(": ", " : ") end
+local function byline(name) return "» " .. name .. (reader == "fr" and " : " or ": ") end
 local function short(name)
 	name = open(name)
 	return type(name) == "string" and (Ambiguate and Ambiguate(name, "short") or name:match("^[^-]+")) or nil
@@ -457,15 +586,15 @@ function ns.send(id)
 	end
 	if not entry then return end
 	local channel = groupChannel()
-	if not channel then return say(L("you are not in a group.", "tu n'es pas en groupe.")) end
+	if not channel then return say(T("nogroup")) end
 	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-		return say(L("chat is locked during this fight.", "le chat est verrouillé pendant ce combat."))
+		return say(T("locked"))
 	end
 	-- The namespaced call where the client has it, the old global otherwise.
 	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G["SendChatMessage"]
 	-- Once, in the player's own chat frame only: the click did something, and this is what the group read.
 	if send and pcall(send, entry.say.en, channel) then
-		say(L("Sent: ", "Envoyé : ") .. entry.say.en)
+		say(T("sent") .. entry.say.en)
 	end
 end
 
@@ -563,6 +692,30 @@ local function savePosition(f)
 	db.pos = { point, relative, x, y }
 end
 
+local SCALE_MIN, SCALE_MAX = 0.6, 1.5
+-- A panel taller than the screen minus this (the chat box, the action bars) is shrunk to fit.
+local SCREEN_MARGIN = 40
+
+-- Anchor and scale from the saved settings. A saved position that is not a valid anchor (a hand-edited or
+-- older file) falls back to the default instead of raising an error at login; the frame is clamped to
+-- the screen, so a resolution change cannot strand it.
+local function place(f)
+	local pos = db.pos
+	f:ClearAllPoints()
+	if type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
+		and tonumber(pos[3]) and tonumber(pos[4]) and math.abs(pos[3]) < 5000 and math.abs(pos[4]) < 5000 then
+		f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+	else
+		f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80)
+	end
+	local scale = math.max(SCALE_MIN, math.min(SCALE_MAX, tonumber(db.scale) or 1))
+	local h = UIParent.GetHeight and UIParent:GetHeight()
+	if type(h) == "number" and h > 0 and f.fullHeight then
+		scale = math.min(scale, (h - SCREEN_MARGIN) / f.fullHeight)
+	end
+	f:SetScale(scale)
+end
+
 local function visible()
 	if not db.panel then return false end
 	return panel and (panel.welcome or (IsInGroup and IsInGroup()) or inInstance())
@@ -577,6 +730,32 @@ local function refresh()
 	end
 end
 
+-- Everything on the panel that depends on the language, the colour or the scale, so a command changes
+-- them at once instead of at the next /reload. The buttons are as wide as their longest label.
+local function restyle(f)
+	local hex = color()
+	f.title:SetText("|cff" .. hex .. "Polyglotte|r")
+	f.hint:SetText(T("hint"))
+	if f.SetBackdropBorderColor then
+		f:SetBackdropBorderColor(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1)
+	end
+	local wide = 119
+	for _, b in ipairs(f.buttons) do
+		b:SetText(b.entry.say[reader] or b.entry.say.en)
+		local fs = b:GetFontString()
+		local w = fs and fs.GetStringWidth and fs:GetStringWidth()
+		if type(w) == "number" then wide = math.max(wide, math.min(220, math.ceil(w) + 18)) end
+	end
+	for n, b in ipairs(f.buttons) do
+		local col, row = (n - 1) % 2, math.floor((n - 1) / 2)
+		b:SetSize(wide, 22)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", 10 + col * (wide + 4), -32 - row * 25)
+	end
+	f:SetSize(2 * wide + 24, f.fullHeight)
+	place(f)
+end
+
 local function makePanel()
 	local quick = {}
 	for _, e in ipairs(ns.WORDS) do
@@ -585,12 +764,7 @@ local function makePanel()
 	table.sort(quick, function(a, b) return a.q < b.q end)
 	local rows = math.ceil(#quick / 2)
 	local f = CreateFrame("Frame", "PolyglottePanel", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	f:SetSize(262, 52 + rows * 25)
-	if db.pos then
-		f:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
-	else
-		f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80)
-	end
+	f.fullHeight = 52 + rows * 25
 	f:SetFrameStrata("MEDIUM")
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
@@ -609,16 +783,12 @@ local function makePanel()
 			insets = { left = 4, right = 4, top = 4, bottom = 4 },
 		})
 		f:SetBackdropColor(0.02, 0.07, 0.08, 0.92)
-		local r, g, b = tonumber(color():sub(1, 2), 16) / 255, tonumber(color():sub(3, 4), 16) / 255, tonumber(color():sub(5, 6), 16) / 255
-		f:SetBackdropBorderColor(r, g, b, 1)
 	end
 
-	local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOPLEFT", 12, -10)
-	title:SetText("|cff" .. color() .. "Polyglotte|r")
-	local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	hint:SetPoint("LEFT", title, "RIGHT", 8, 0)
-	hint:SetText(L("sends in English", "envoie en anglais"))
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetPoint("TOPLEFT", 12, -10)
+	f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.hint:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
 
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", 2, 2)
@@ -626,53 +796,57 @@ local function makePanel()
 		db.panel = false
 		f.welcome = nil
 		refresh()
-		say(L("panel hidden. /trad panel brings it back.", "panneau masqué. /trad panneau pour le rouvrir."))
+		say(T("closed"))
 	end)
 
+	f.buttons = {}
 	for n, e in ipairs(quick) do
 		local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-		b:SetSize(119, 22)
-		local col, row = (n - 1) % 2, math.floor((n - 1) / 2)
-		b:SetPoint("TOPLEFT", 10 + col * 123, -32 - row * 25)
-		b:SetText(e.say[reader] or e.say.en)
+		b.entry = e
+		f.buttons[n] = b
 		local fs = b:GetFontString()
 		if fs and GameFontHighlightSmall then fs:SetFontObject(GameFontHighlightSmall) end
 		b:SetScript("OnClick", function() ns.send(e.id) end)
 		b:SetScript("OnEnter", function(self)
 			if not GameTooltip then return end
 			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-			GameTooltip:AddLine(L("Sends to the group:", "Envoie au groupe :"))
+			GameTooltip:AddLine(T("tip"))
 			GameTooltip:AddLine(e.say.en, 1, 1, 1)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 	end
 	panel = f
+	restyle(f)
 	return f
 end
 
 -- ---------------------------------------------------------------- commands
 
 local function help()
-	say(L("translates the dungeon group's words into your language: ", "traduit les mots du groupe de donjon dans ta langue : ")
-		.. NAMES[reader] .. (db.on and "" or L(" (off)", " (désactivé)")))
+	say(T("hIntro") .. NAMES[reader] .. (db.on and "" or T("hOff")))
 	print("  /trad on | off")
-	print(L("  /trad panel: show or hide the panel", "  /trad panneau : afficher ou masquer le panneau"))
-	print(L("  /trad lang fr | en | de | es | ru | auto", "  /trad langue fr | en | de | es | ru | auto"))
-	print(L("  /trad color RRGGBB (now ", "  /trad couleur RRGGBB (actuelle ") .. "|cff" .. color() .. color() .. "|r)")
-	print(L("  /trad untranslated: say when a line in another language could not be translated (now ",
-		"  /trad nontraduit : signaler une ligne dans une autre langue qui n'a pas pu être traduite (actuellement ")
-		.. (db.untranslated and L("on", "activé") or L("off", "désactivé")) .. ")")
-	print(L("  /trad test <text>: what Polyglotte shows for it", "  /trad test <texte> : ce que Polyglotte en affiche"))
+	print(T("hPanel"))
+	print(T("hLang"))
+	print(T("hColor") .. "|cff" .. color() .. color() .. "|r)")
+	print(T("hScale"))
+	print(T("hUntr") .. (db.untranslated and T("yes") or T("no")) .. ")")
+	print(T("hTest"))
+end
+
+-- A wrong argument says what was wrong, then what is expected: the help alone does not tell which word was refused.
+local function refuse(key, what)
+	say(T(key, typed(what)))
 end
 
 local function command(msg)
 	msg = (msg or ""):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
 	local verb, rest = msg:match("^(%S*)%s*(.-)$")
+	local shown = verb
 	verb = fold(verb or "")
 	if verb == "on" or verb == "off" then
 		db.on = verb == "on"
-		return say(db.on and L("on.", "activé.") or L("off.", "désactivé."))
+		return say(db.on and T("on") or T("off"))
 	elseif verb == "panneau" or verb == "panel" then
 		if not panel then makePanel() end
 		-- On, but hidden out of a group: the command shows it now rather than turning it off (the
@@ -680,12 +854,12 @@ local function command(msg)
 		if db.panel and not panel:IsShown() then
 			panel.welcome = true
 			refresh()
-			return say(L("panel shown.", "panneau affiché."))
+			return say(T("shown"))
 		end
 		db.panel = not db.panel
 		panel.welcome = db.panel or nil
 		refresh()
-		return say(db.panel and L("panel shown.", "panneau affiché.") or L("panel hidden.", "panneau masqué."))
+		return say(db.panel and T("shown") or T("hidden"))
 	elseif verb == "langue" or verb == "lang" or verb == "language" then
 		local want = fold(rest)
 		if want == "auto" then
@@ -693,24 +867,37 @@ local function command(msg)
 		elseif NAMES[want] then
 			db.lang = want
 		else
-			return help()
+			return refuse("badLang", rest)
 		end
 		reader = db.lang or LOCALES[GetLocale()] or "en"
+		if panel then restyle(panel) end
 		return say(NAMES[reader])
 	elseif verb == "couleur" or verb == "color" or verb == "colour" then
 		local hex = rest:match("^#?(%x%x%x%x%x%x)$")
-		if not hex then return help() end
+		if not hex then return refuse("badColor", rest) end
 		db.color = hex:lower()
-		return say(L("this colour.", "cette couleur."))
+		if panel then restyle(panel) end
+		return say(T("colorOk"))
+	elseif verb == "echelle" or verb == "scale" or verb == "reset" or verb == "reinitialiser" then
+		if verb == "reset" or verb == "reinitialiser" or fold(rest) == "reset" then
+			db.pos, db.scale = nil, nil
+			if panel then restyle(panel) end
+			return say(T("resetOk"))
+		end
+		local n = tonumber((rest:gsub(",", ".")))
+		if not n or n < SCALE_MIN or n > SCALE_MAX then return refuse("badScale", rest) end
+		db.scale = n
+		if panel then restyle(panel) end
+		return say(T("scaleOk", tostring(n)))
 	elseif verb == "nontraduit" or verb == "untranslated" then
 		db.untranslated = not db.untranslated
-		return say(db.untranslated
-			and L("lines that could not be translated are said, in grey.", "les lignes non traduites sont signalées, en gris.")
-			or L("lines that could not be translated stay silent.", "les lignes non traduites ne sont plus signalées."))
+		return say(db.untranslated and T("untrOn") or T("untrOff"))
 	elseif verb == "test" then
 		local text, _, why = ns.translate(rest)
 		if text then return say("» " .. text:gsub("|", "||")) end
-		return say(why and untranslated() or L("nothing to translate.", "rien à traduire."))
+		return say(why and untranslated() or T("nothing"))
+	elseif verb ~= "" and verb ~= "help" and verb ~= "aide" and verb ~= "?" then
+		refuse("badVerb", shown)
 	end
 	help()
 end
@@ -744,8 +931,13 @@ events:SetScript("OnEvent", function(_, event, ...)
 		if not db.welcomed then
 			db.welcomed = true
 			panel.welcome = true
-			say(L("is on: the dungeon group's words show in your language, in this colour. /trad for the options.",
-				"est actif : les mots du groupe de donjon s'affichent dans ta langue, dans cette couleur. /trad pour les options."))
+			say(T("welcome"))
+		end
+		-- A client in a language the addon does not read (ko, zh, pt, it...) gets English silently otherwise:
+		-- said once, also to players who were welcomed by an earlier version.
+		if not LOCALES[GetLocale()] and not db.lang and not db.foreignSaid then
+			db.foreignSaid = true
+			say(T("foreign", GetLocale()))
 		end
 		refresh()
 		-- The word list, one language a second once loaded, rather than all of it on the first message.
