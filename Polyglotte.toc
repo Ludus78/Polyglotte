@@ -5,7 +5,7 @@
 ## Notes-deDE: Übersetzer für Dungeongruppen: was deine Gruppe auf Französisch, Englisch, Deutsch, Spanisch oder Russisch schreibt, erscheint in deiner Sprache, in Türkis, und ein Fenster sendet die üblichen Ansagen auf Englisch. /trad
 ## Notes-esES: Traductor para grupos de mazmorra: lo que tu grupo escribe en francés, inglés, alemán, español o ruso aparece en tu idioma, en turquesa, y un panel envía las frases habituales en inglés. /trad
 ## Notes-ruRU: Переводчик для группы в подземелье: то, что пишет группа на французском, английском, немецком, испанском или русском, показывается на вашем языке бирюзовым, а панель отправляет обычные фразы на английском. /trad
-## Version: 1.4.1
+## Version: 1.4.2
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## SavedVariables: PolyglotteDB
 

@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## 1.4.2
+
+- C:/Program Files/Git/trad panel shows the panel at the first try when it was on but hidden out of a group, instead of turning it off.
+
 ## 1.4.1
 
 - untranslated lines said, negations kept, sent phrases echoed

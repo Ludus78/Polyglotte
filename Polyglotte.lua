@@ -674,8 +674,15 @@ local function command(msg)
 		db.on = verb == "on"
 		return say(db.on and L("on.", "activé.") or L("off.", "désactivé."))
 	elseif verb == "panneau" or verb == "panel" then
-		db.panel = not db.panel
 		if not panel then makePanel() end
+		-- On, but hidden out of a group: the command shows it now rather than turning it off (the
+		-- first /trad panel said "panel hidden" and showed nothing).
+		if db.panel and not panel:IsShown() then
+			panel.welcome = true
+			refresh()
+			return say(L("panel shown.", "panneau affiché."))
+		end
+		db.panel = not db.panel
 		panel.welcome = db.panel or nil
 		refresh()
 		return say(db.panel and L("panel shown.", "panneau affiché.") or L("panel hidden.", "panneau masqué."))
