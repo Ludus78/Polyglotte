@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Polyglotte's word list (Polyglotte/Lexicon.lua): the most used words of French, English, German, Spanish and
+"""Polyglotte's word list (Lexicon.lua): the most used words of French, English, German, Spanish and
 Russian, each with its word in the four other languages, for the messages Dictionary.lua's sentences do not cover.
 
-Sources, both free to reuse with credit (CC BY-SA, see Polyglotte/README.md):
+Sources, both free to reuse with credit (CC BY-SA, see README.md):
 - Wiktionary, as extracted by wiktextract (https://kaikki.org): the words, their inflected forms (a verb's
   conjugation, a Russian noun's cases) and the translation tables of the English entries;
 - the subtitle word frequencies of FrequencyWords (https://github.com/hermitdave/FrequencyWords): which words are
