@@ -1,3 +1,5 @@
+[![Install on WowAddons.gg](https://wowaddons.gg/ludus/Polyglotte/badge.svg)](https://wowaddons.gg/ludus/Polyglotte)
+
 Polyglotte translates your dungeon group's chat into your language. When a player writes in French, English, German, Spanish or Russian, the words it knows show again under the message, in turquoise, in yours. It works offline, from its own dictionary.
 
 ## What it translates
