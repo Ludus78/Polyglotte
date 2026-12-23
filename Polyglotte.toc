@@ -12,7 +12,7 @@
 ## Notes-koKR: Dungeon group translator: translates French, English, German, Spanish and Russian group chat offline. /trad
 ## Notes-zhCN: Dungeon group translator: translates French, English, German, Spanish and Russian group chat offline. /trad
 ## Notes-zhTW: Dungeon group translator: translates French, English, German, Spanish and Russian group chat offline. /trad
-## Version: 1.6.0
+## Version: 1.6.1
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## AddonCompartmentFunc: Polyglotte_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Polyglotte_OnAddonCompartmentEnter

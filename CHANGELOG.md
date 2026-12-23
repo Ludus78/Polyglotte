@@ -2,6 +2,14 @@
 
 What each version changed, newest first.
 
+## 1.6.1
+
+- **German, Spanish, Russian and French fixes**:
+  - Spanish: stripped opening `¿`/`¡` when translating to other languages, fixed `tira dados` (roll) and `cómo` (no longer read as `eat`), added `se ha caído` (disconnected), `pullee`, `reloguear`, `cómo llegar`, `maná`, and Scarlet Monastery wing combinations.
+  - German: fixed `ich muss` (`I have to` instead of `I need a`), separated `feuer` (fire noun) from `raus aus dem feuer` (move out of fire), fixed `essen` (food vs eat), added `ausversehen`, `porten`, `ich bin gleich wieder da`, `ich komme nicht hinterher`, `hat spaß gemacht`, `taschen sind voll`, and `kurz`.
+  - Russian: fixed `помедленнее, не успеваю хилить` (was untranslated), added `ждем`, `хилить`, `отходите`, `случайно`, `не беги вперед`, `дай воды`, `спасибо за пати`, and fixed doubled `я пью` / `подождите секунду`.
+  - French: added `sort` (`spell` instead of `go out`), `il faut` / `je dois`, `couper`, and `j'ai plus de mana`.
+
 ## 1.6.0
 
 - **Easy ON/OFF pause & minimap addon menu**: added a prominent green `ON` / red `OFF` button in the panel header, taint-free minimap addon menu callbacks (Left-click toggles ON/OFF, Right-click toggles the panel), `/poly` alias, and `/trad stop`, `pause`, `start`, `resume`, `toggle`. Pausing stops all translations and keeps the panel from auto-opening until resumed.

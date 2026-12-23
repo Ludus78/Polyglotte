@@ -307,6 +307,42 @@ class Translate(unittest.TestCase):
         self.assertIn("endurance", self.t("buff int and fort pls", "fr"))
         self.assertIn("ça lag", self.t("sry my bad, lagging", "fr"))
 
+    def test_german_spanish_russian_and_french_fixes(self):
+        # German -> French
+        self.assertEqual(self.t("ich muss kurz reparieren, taschen sind voll", "fr"),
+                         "je dois vite fait réparer, sacs pleins")
+        self.assertEqual(self.t("geh nicht ins feuer!", "fr"), "aller pas dans le feu!")
+        self.assertIn("nourriture", self.t("braucht jemand wasser oder essen?", "fr"))
+        self.assertEqual(self.t("ich bin gleich wieder da, kurz klo", "fr"),
+                         "Je reviens tout de suite, pause toilettes")
+        self.assertIn("par accident", self.t("hab ausversehen gepullt, sorry", "fr"))
+        self.assertIn("fais un portail", self.t("kannst du mich porten nach orgrimmar?", "fr"))
+        self.assertEqual(self.t("danke für die gruppe, hat spaß gemacht", "fr"),
+                         "merci pour le groupe, c'était sympa")
+        # Spanish -> French (no leading ¿, no "tira dados" vulgarity, no "cómo" -> "je mange")
+        self.assertEqual(self.t("¿dónde está la entrada de la mazmorra?", "fr"),
+                         "où est l'entrée de donjon?")
+        self.assertEqual(self.t("tira dados por el botín", "fr"), "lancer les dés pour butin")
+        self.assertNotIn("mange", self.t("no sé cómo llegar allí", "fr"))
+        self.assertEqual(self.t("se ha caído el healer", "fr"), "déconnecté le healer")
+        self.assertEqual(self.t("no tengo maná, esperad un segundo", "fr"),
+                         "plus de mana, attendez une seconde")
+        # Russian -> French
+        self.assertIn("je n'arrive pas à suivre", self.t("помедленнее пожалуйста, не успеваю хилить", "fr"))
+        self.assertIn("on attend", self.t("хил вылетел, ждем его", "fr"))
+        self.assertIn("reculez", self.t("не стойте в огне, отходите!", "fr"))
+        self.assertIn("par accident", self.t("извините, я случайно спулил", "fr"))
+        self.assertIn("merci pour le groupe", self.t("спасибо за пати, всем удачи!", "fr"))
+        self.assertNotIn("je je bois", self.t("нет маны, подождите секунду, я пью", "fr"))
+        # French -> English / German / Spanish / Russian
+        self.assertEqual(self.t("il faut couper le sort du boss", "en"),
+                         "I have to interrupt spell of the boss")
+        self.assertEqual(self.t("attends j'ai plus de mana je bois", "en"),
+                         "Wait out of mana drinking")
+        self.assertIn("danke für die gruppe", self.t("merci pour le groupe, bonne soirée !", "de"))
+        self.assertIn("gracias por el grupo", self.t("merci pour le groupe, bonne soirée !", "es"))
+        self.assertIn("спасибо за пати", self.t("merci pour le groupe, bonne soirée !", "ru"))
+
 
 class Chat(unittest.TestCase):
     def setUp(self):

@@ -2,6 +2,14 @@
 
 Ce que chaque version a changé, la plus récente d'abord.
 
+## 1.6.1
+
+- **Corrections allemand, espagnol, russe et français** :
+  - **Espagnol** : suppression des `¿`/`¡` d'ouverture hors espagnol, correction de `tira dados` (*lancer les dés*), de `cómo` (ne se traduit plus par *je mange*), ajout de `se ha caído` (*déconnecté*), `pullee`, `reloguear`, `cómo llegar`, `maná` et des ailes du Monastère Écarlate.
+  - **Allemand** : correction de `ich muss` (*je dois* et non *j'ai besoin d'un*), séparation de `feuer` (*feu*) et `raus aus dem feuer` (*sortez du feu*), correction de `essen` (*nourriture* vs *manger*), ajout de `ausversehen`, `porten`, `ich bin gleich wieder da`, `ich komme nicht hinterher`, `hat spaß gemacht`, `taschen sind voll` et `kurz`.
+  - **Russe** : correction de `помедленнее, не успеваю хилить` (qui restait non traduit), ajout de `ждем`, `хилить`, `отходите`, `случайно`, `не беги вперед`, `дай воды`, `спасибо за пати`, et suppression des doublons sur `я пью` / `подождите секунду`.
+  - **Français** : ajout de `sort` (*spell* et non *go out*), `il faut` / `je dois`, `couper` et `j'ai plus de mana`.
+
 ## 1.6.0
 
 - **Arrêt / reprise facile (ON/OFF) et menu minimap** : ajout d'un bouton `ON` / `OFF` directement dans l'en-tête du panneau, d'une entrée sans taint dans le menu d'addons de la minimap (clic gauche : activer/arrêter, clic droit : afficher/masquer le panneau), de l'alias `/poly` et des commandes `/trad stop`, `pause`, `arret`, `start`, `resume`, `toggle`. En pause, aucune traduction ne s'affiche et le panneau ne se rouvre plus tout seul.

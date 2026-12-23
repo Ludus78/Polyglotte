@@ -65,7 +65,7 @@ local function plain(s)
 	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
 	s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", "")
 	s = s:gsub("\226\128[\152\153\154]", "'"):gsub("\226\128[\156\157\158]", '"'):gsub("\226\128\166", "...")
-	s = s:gsub("\194[\171\187]", '"'):gsub("\194\191", "?"):gsub("\194\161", "!"):gsub("\194\160", " ")
+	s = s:gsub("\194[\171\187]", '"'):gsub("\194[\161\191]", ""):gsub("\194\160", " ")
 	return s
 end
 
@@ -316,8 +316,10 @@ function ns.translate(msg, to)
 		end
 		return n
 	end
-	-- Avoid gluing two separately translated contraction halves with a stray apostrophe ("I'have").
+	-- Avoid gluing two separately translated contraction halves with a stray apostrophe ("I'have"),
+	-- and drop Spanish opening punctuation (¿ / ¡) when translating to another language.
 	local function cleanSep(sep, translated)
+		if to ~= "es" then sep = sep:gsub("\194[\161\191]", "") end
 		if sep == "'" then
 			if prevOmitted then return "" end
 			if translated then return " " end
@@ -347,7 +349,7 @@ function ns.translate(msg, to)
 			and (t.text:find("^[A-Z]") or t.text:find("^\195[\128-\158]") or t.text:find("^\208[\128-\175]"))
 		if not found and src and not link and not name then lex, lexSize = lexiconAt(toks, i, src, most(i), to) end
 		if not found and name and src then
-			out[#out + 1] = t.sep .. t.text
+			out[#out + 1] = cleanSep(t.sep, false) .. t.text
 			prevOmitted = false
 			i = i + 1
 		elseif lex then
@@ -374,7 +376,7 @@ function ns.translate(msg, to)
 			end
 			i = i + lexSize
 		elseif not found then
-			out[#out + 1] = t.sep .. t.text
+			out[#out + 1] = cleanSep(t.sep, false) .. t.text
 			if not link and not t.norm:match("^%d+$") then
 				words = words + 1
 				if not (commonOf[to] and commonOf[to][t.norm]) then unknown = unknown + 1 end
