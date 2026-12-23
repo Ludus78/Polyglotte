@@ -14,7 +14,7 @@ local NAMES = { fr = "Français", en = "English", de = "Deutsch", es = "Español
 local COLOR = "2ee6d6" -- turquoise: the game gives it to no channel (party is blue, raid orange, guild green, whisper pink)
 -- A translation shows only when at most this share of the message's words is left in a language the
 -- reader may not know: "can u les gars share all quête" helps no one.
-local UNKNOWN_SHARE = 0.25
+local UNKNOWN_SHARE = 0.35
 -- The group-finding channels, by their name in each language: what players write there is about dungeons.
 local FINDING = { "lookingforgroup", "recherchedegroupe", "suchenachgruppe", "buscargrupo", "поиск" }
 
@@ -102,10 +102,12 @@ local function build()
 		for _, l in ipairs(LANGS) do
 			for i, f in ipairs(forms(entry[l])) do
 				if i == 1 then entry.say[l] = f.raw end
-				own[l][f.key] = true
-				local first = f.words[1]
-				index[first] = index[first] or {}
-				table.insert(index[first], { words = f.words, key = f.key, entry = entry, lang = l })
+				if not (entry.sayOnly and entry.sayOnly:find(l, 1, true)) then
+					own[l][f.key] = true
+					local first = f.words[1]
+					index[first] = index[first] or {}
+					table.insert(index[first], { words = f.words, key = f.key, entry = entry, lang = l })
+				end
 			end
 		end
 		for _, f in ipairs(forms(entry.all)) do
@@ -171,36 +173,20 @@ local function wordIn(words, to)
 	end
 end
 
--- The language a message is written in, by its words: each counts for every language that has it, a word
--- several share less. nil when none stands out.
-local function languageOf(toks)
-	local score = {}
-	for _, t in ipairs(toks) do
-		local w = t.norm
-		if not neutral[w] and not w:match("^%d+$") then
-			local has, n = {}, 0
-			for _, l in ipairs(LANGS) do
-				if own[l][w] or lexiconOf(l)[w] then has[#has + 1] = l n = n + 1 end
+-- Reads `words` in `to`, falling back through its English gloss when `Lexicon.lua` has no direct slot.
+local function resolveWord(words, to)
+	local text = wordIn(words, to)
+	if text then return text end
+	if to ~= "en" then
+		local en = wordIn(words, "en")
+		if en and en ~= "-" then
+			local key = fold(en):gsub("[^%w\128-\255]+", " "):gsub("^ ", ""):gsub(" $", "")
+			local bridge = lexiconOf("en")[key]
+			if bridge then
+				local piv = wordIn(bridge, to)
+				if piv and piv ~= "-" then return piv end
 			end
-			for _, l in ipairs(has) do score[l] = (score[l] or 0) + 1 / n end
 		end
-	end
-	local lang, best, second = nil, 0, 0
-	for l, s in pairs(score) do
-		if s > best then lang, best, second = l, s, best elseif s > second then second = s end
-	end
-	if best < 1 or best == second then return nil end
-	return lang
-end
-
--- The longest run of words from word i (`most` at most) the word list of `l` holds: its words and its length.
-local function lexiconAt(toks, i, l, most)
-	local list = lexiconOf(l)
-	for n = math.min(most or 3, #toks - i + 1), 1, -1 do
-		local parts = {}
-		for k = i, i + n - 1 do parts[#parts + 1] = toks[k].norm end
-		local words = list[table.concat(parts, " ")]
-		if words then return words, n end
 	end
 end
 
@@ -225,6 +211,71 @@ local function longest(toks, i)
 	return found, size
 end
 
+-- The language a message is written in, by its words: each counts for every language that has it, a word
+-- several share less. Multi-word dictionary expressions and exclusive core words reinforce the signal.
+local function languageOf(toks)
+	local score = {}
+	local i = 1
+	while i <= #toks do
+		local found, size = longest(toks, i)
+		if found and size >= 2 then
+			local langs, seen = {}, {}
+			for _, f in ipairs(found) do
+				if f.lang ~= "all" and not seen[f.lang] then
+					seen[f.lang] = true
+					langs[#langs + 1] = f.lang
+				end
+			end
+			if #langs > 0 then
+				for _, l in ipairs(langs) do score[l] = (score[l] or 0) + size / #langs end
+				i = i + size
+			else
+				i = i + 1
+			end
+		else
+			local w = toks[i].norm
+			if not neutral[w] and not w:match("^%d+$") then
+				local has, n = {}, 0
+				for _, l in ipairs(LANGS) do
+					if own[l][w] or lexiconOf(l)[w] then has[#has + 1] = l n = n + 1 end
+				end
+				for _, l in ipairs(has) do score[l] = (score[l] or 0) + 1 / n end
+				if #w >= 3 then
+					local only
+					for _, l in ipairs(LANGS) do
+						if commonOf[l] and commonOf[l][w] then
+							if only then only = false break end
+							only = l
+						end
+					end
+					if only then score[only] = (score[only] or 0) + 0.35 end
+				end
+			end
+			i = i + 1
+		end
+	end
+	local lang, best, second = nil, 0, 0
+	for l, s in pairs(score) do
+		if s > best then lang, best, second = l, s, best elseif s > second then second = s end
+	end
+	if best < 1 or best == second then return nil end
+	return lang
+end
+
+-- The longest run of words from word i (`most` at most) the word list of `l` holds: its words and its length.
+-- Multi-word matches whose target slot is empty are skipped so single-word translations can run instead.
+local function lexiconAt(toks, i, l, most, to)
+	local list = lexiconOf(l)
+	for n = math.min(most or 3, #toks - i + 1), 1, -1 do
+		local parts = {}
+		for k = i, i + n - 1 do parts[#parts + 1] = toks[k].norm end
+		local words = list[table.concat(parts, " ")]
+		if words and (n == 1 or not to or resolveWord(words, to)) then
+			return words, n
+		end
+	end
+end
+
 -- How the reader's sentence reads inside another: no trailing "!" or "?", no opening "¿" or "¡", and,
 -- for a phrase (not a dungeon's or a zone's name), a lowercase first letter after the start. Spaces are
 -- named, not %s: on Windows the C library takes byte 0xA0 (the end of "à") for a space.
@@ -245,7 +296,7 @@ function ns.translate(msg, to)
 	to = to or reader
 	local toks, tail = tokens(plain(msg or ""))
 	local out, i, changed, from = {}, 1, false, {}
-	local words, unknown, link = 0, 0, false
+	local words, unknown, link, prevOmitted = 0, 0, false, false
 	-- The word list helps only a message in another language than the reader's.
 	local src = languageOf(toks)
 	local seen = src
@@ -265,28 +316,43 @@ function ns.translate(msg, to)
 		end
 		return n
 	end
+	-- Avoid gluing two separately translated contraction halves with a stray apostrophe ("I'have").
+	local function cleanSep(sep, translated)
+		if sep == "'" then
+			if prevOmitted then return "" end
+			if translated then return " " end
+		end
+		return sep
+	end
 	while i <= #toks do
 		local found, size = longest(toks, i)
 		local t = toks[i]
 		-- An item's or a quest's name between brackets is a name, not words to understand.
 		if t.sep:find("%[[^%]]*$") then link = true elseif t.sep:find("%]") then link = false end
-		-- A sentence's word that is only a coincidence ("si" in a French line) reads as the line's language.
-		if found and size == 1 and src and not own[to][found[1].key] and coincidence(found[1].key, found)
-			and lexiconAt(toks, i, src) then
-			found = nil
+		-- A 1-word dictionary hit from a third language ("wé" for English "we", "si" in French) yields to `src`.
+		if found and size == 1 and src then
+			local hasSrc = false
+			for _, f in ipairs(found) do
+				if f.lang == src or f.lang == "all" then hasSrc = true break end
+			end
+			if (not hasSrc or (not own[to][found[1].key] and coincidence(found[1].key, found)))
+				and lexiconAt(toks, i, src, 1, to) then
+				found = nil
+			end
 		end
 		local lex, lexSize
 		-- A capital inside a sentence is a name ("Tom", a player), German nouns and "I" aside: kept as it is,
 		-- neither understood nor unknown.
 		local name = i > 1 and src ~= "de" and t.text ~= "I" and not shouted and not t.sep:find("[%.!%?]")
 			and (t.text:find("^[A-Z]") or t.text:find("^\195[\128-\158]") or t.text:find("^\208[\128-\175]"))
-		if not found and src and not link and not name then lex, lexSize = lexiconAt(toks, i, src, most(i)) end
+		if not found and src and not link and not name then lex, lexSize = lexiconAt(toks, i, src, most(i), to) end
 		if not found and name and src then
 			out[#out + 1] = t.sep .. t.text
+			prevOmitted = false
 			i = i + 1
 		elseif lex then
 			words = words + lexSize
-			local text = wordIn(lex, to)
+			local text = resolveWord(lex, to)
 			local original = {}
 			for k = i, i + lexSize - 1 do original[#original + 1] = (k == i and "" or toks[k].sep) .. toks[k].text end
 			local key = {}
@@ -294,14 +360,17 @@ function ns.translate(msg, to)
 			if text == "-" then
 				-- A word the reader's language goes without (an article in Russian): understood, left out.
 				from[src] = (from[src] or 0) + 1
+				prevOmitted = true
 			elseif text and fold(text):gsub("[^%w\128-\255]+", " "):gsub("^ ", ""):gsub(" $", "") ~= table.concat(key, " ") then
-				out[#out + 1] = t.sep .. text
+				out[#out + 1] = cleanSep(t.sep, true) .. text
 				changed = true
 				from[src] = (from[src] or 0) + 1
+				prevOmitted = false
 			else
-				out[#out + 1] = t.sep .. table.concat(original)
+				out[#out + 1] = cleanSep(t.sep, false) .. table.concat(original)
 				-- No word for the reader: still a word of a language the reader may not know.
 				if not text then unknown = unknown + lexSize end
+				prevOmitted = false
 			end
 			i = i + lexSize
 		elseif not found then
@@ -310,6 +379,7 @@ function ns.translate(msg, to)
 				words = words + 1
 				if not (commonOf[to] and commonOf[to][t.norm]) then unknown = unknown + 1 end
 			end
+			prevOmitted = false
 			i = i + 1
 		else
 			words = words + size
@@ -321,14 +391,15 @@ function ns.translate(msg, to)
 			local original = {}
 			for k = i, i + size - 1 do original[#original + 1] = (k == i and "" or toks[k].sep) .. toks[k].text end
 			if text then
-				out[#out + 1] = t.sep .. inline(entry, text, i == 1)
+				out[#out + 1] = cleanSep(t.sep, true) .. inline(entry, text, i == 1)
 				changed = true
 				for _, f in ipairs(found) do
 					if f.lang ~= "all" then from[f.lang] = (from[f.lang] or 0) + 1 end
 				end
 			else
-				out[#out + 1] = t.sep .. table.concat(original)
+				out[#out + 1] = cleanSep(t.sep, false) .. table.concat(original)
 			end
+			prevOmitted = false
 			i = i + size
 		end
 	end
@@ -540,6 +611,31 @@ local M = {
 	},
 	yes = { "on", "activé", "an", "activado", "вкл." },
 	no = { "off", "désactivé", "aus", "desactivado", "выкл." },
+	toggleOnTip = {
+		"Translation is ON. Click to pause Polyglotte.", "Traduction active. Cliquer pour arrêter Polyglotte.",
+		"Übersetzung ist AN. Klicken zum Pausieren.", "Traducción activa. Clic para detener Polyglotte.",
+		"Перевод включён. Нажмите, чтобы остановить Polyglotte.",
+	},
+	toggleOffTip = {
+		"Translation is OFF. Click to resume Polyglotte.", "Traduction arrêtée. Cliquer pour réactiver Polyglotte.",
+		"Übersetzung ist AUS. Klicken zum Fortsetzen.", "Traducción detenida. Clic para reanudar Polyglotte.",
+		"Перевод выключен. Нажмите, чтобы возобновить Polyglotte.",
+	},
+	compLeft = {
+		"Left-click: turn translation on or off", "Clic gauche : activer ou arrêter la traduction",
+		"Linksklick: Übersetzung ein- oder ausschalten", "Clic izquierdo: activar o detener la traducción",
+		"ЛКМ: включить или выключить перевод",
+	},
+	compRight = {
+		"Right-click: show or hide the quick-call panel", "Clic droit : afficher ou masquer le panneau",
+		"Rechtsklick: Fenster zeigen oder verbergen", "Clic derecho: mostrar u ocultar el panel",
+		"ПКМ: показать или скрыть панель",
+	},
+	hToggle = {
+		"  /trad on | off | toggle (or /poly stop)", "  /trad on | off | pause | toggle (ou /poly stop)",
+		"  /trad on | off | toggle (oder /poly stop)", "  /trad on | off | toggle (o /poly stop)",
+		"  /trad on | off | toggle (или /poly stop)",
+	},
 }
 local INDEX = { en = 1, fr = 2, de = 3, es = 4, ru = 5 }
 local function T(key, ...)
@@ -717,8 +813,10 @@ local function place(f)
 end
 
 local function visible()
-	if not db.panel then return false end
-	return panel and (panel.welcome or (IsInGroup and IsInGroup()) or inInstance())
+	if not db or not db.panel then return false end
+	if panel and panel.welcome == true then return true end
+	if not db.on then return false end
+	return panel and ((IsInGroup and IsInGroup()) or inInstance())
 end
 
 local function refresh()
@@ -730,15 +828,27 @@ local function refresh()
 	end
 end
 
+local function updateToggle(f)
+	if not f or not f.toggle then return end
+	local on = not db or db.on ~= false
+	f.toggle:SetText(on and "|cff4cff4cON|r" or "|cffff5555OFF|r")
+	if f.SetBackdropBorderColor then
+		if on then
+			local hex = color()
+			f:SetBackdropBorderColor(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1)
+		else
+			f:SetBackdropBorderColor(0.55, 0.55, 0.55, 1)
+		end
+	end
+end
+
 -- Everything on the panel that depends on the language, the colour or the scale, so a command changes
 -- them at once instead of at the next /reload. The buttons are as wide as their longest label.
 local function restyle(f)
 	local hex = color()
 	f.title:SetText("|cff" .. hex .. "Polyglotte|r")
 	f.hint:SetText(T("hint"))
-	if f.SetBackdropBorderColor then
-		f:SetBackdropBorderColor(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1)
-	end
+	updateToggle(f)
 	local wide = 119
 	for _, b in ipairs(f.buttons) do
 		b:SetText(b.entry.say[reader] or b.entry.say.en)
@@ -756,7 +866,30 @@ local function restyle(f)
 	place(f)
 end
 
-local function makePanel()
+local function setEnabled(state)
+	db.on = state and true or false
+	if panel then updateToggle(panel) end
+	refresh()
+	return say(db.on and T("on") or T("off"))
+end
+
+local makePanel
+local function togglePanel()
+	if not panel then makePanel() end
+	-- On, but hidden out of a group: the command shows it now rather than turning it off (the
+	-- first /trad panel said "panel hidden" and showed nothing).
+	if db.panel and not panel:IsShown() then
+		panel.welcome = true
+		refresh()
+		return say(T("shown"))
+	end
+	db.panel = not db.panel
+	panel.welcome = db.panel or nil
+	refresh()
+	return say(db.panel and T("shown") or T("hidden"))
+end
+
+makePanel = function()
 	local quick = {}
 	for _, e in ipairs(ns.WORDS) do
 		if e.q then quick[#quick + 1] = e end
@@ -799,6 +932,24 @@ local function makePanel()
 		say(T("closed"))
 	end)
 
+	local toggle = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	toggle:SetSize(40, 18)
+	toggle:SetPoint("RIGHT", close, "LEFT", -2, 0)
+	local tfs = toggle:GetFontString()
+	if tfs and GameFontHighlightSmall then tfs:SetFontObject(GameFontHighlightSmall) end
+	toggle:SetScript("OnClick", function()
+		setEnabled(not db.on)
+	end)
+	toggle:SetScript("OnEnter", function(self)
+		if not GameTooltip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine("Polyglotte")
+		GameTooltip:AddLine(db.on and T("toggleOnTip") or T("toggleOffTip"), 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	toggle:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	f.toggle = toggle
+
 	f.buttons = {}
 	for n, e in ipairs(quick) do
 		local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -825,7 +976,7 @@ end
 
 local function help()
 	say(T("hIntro") .. NAMES[reader] .. (db.on and "" or T("hOff")))
-	print("  /trad on | off")
+	print(T("hToggle"))
 	print(T("hPanel"))
 	print(T("hLang"))
 	print(T("hColor") .. "|cff" .. color() .. color() .. "|r)")
@@ -844,22 +995,14 @@ local function command(msg)
 	local verb, rest = msg:match("^(%S*)%s*(.-)$")
 	local shown = verb
 	verb = fold(verb or "")
-	if verb == "on" or verb == "off" then
-		db.on = verb == "on"
-		return say(db.on and T("on") or T("off"))
+	if verb == "on" or verb == "start" or verb == "resume" or verb == "reprendre" or verb == "activer" then
+		return setEnabled(true)
+	elseif verb == "off" or verb == "stop" or verb == "pause" or verb == "arret" or verb == "arreter" or verb == "desactiver" then
+		return setEnabled(false)
+	elseif verb == "toggle" then
+		return setEnabled(not db.on)
 	elseif verb == "panneau" or verb == "panel" then
-		if not panel then makePanel() end
-		-- On, but hidden out of a group: the command shows it now rather than turning it off (the
-		-- first /trad panel said "panel hidden" and showed nothing).
-		if db.panel and not panel:IsShown() then
-			panel.welcome = true
-			refresh()
-			return say(T("shown"))
-		end
-		db.panel = not db.panel
-		panel.welcome = db.panel or nil
-		refresh()
-		return say(db.panel and T("shown") or T("hidden"))
+		return togglePanel()
 	elseif verb == "langue" or verb == "lang" or verb == "language" then
 		local want = fold(rest)
 		if want == "auto" then
@@ -964,6 +1107,31 @@ if addFilter then
 	end
 end
 
+-- Taint-free minimap addon menu callbacks declared in Polyglotte.toc.
+function Polyglotte_OnAddonCompartmentClick(_, buttonName)
+	if not db then return end
+	if buttonName == "RightButton" then
+		togglePanel()
+	else
+		setEnabled(not db.on)
+	end
+end
+
+function Polyglotte_OnAddonCompartmentEnter(_, menuButtonFrame)
+	if not GameTooltip then return end
+	GameTooltip:SetOwner(menuButtonFrame or UIParent, "ANCHOR_LEFT")
+	local state = (not db or db.on) and ("|cff4cff4c" .. T("yes") .. "|r") or ("|cffff5555" .. T("no") .. "|r")
+	GameTooltip:AddLine("|cff" .. color() .. "Polyglotte|r  (" .. state .. ")")
+	GameTooltip:AddLine(T("compLeft"), 1, 1, 1)
+	GameTooltip:AddLine(T("compRight"), 0.85, 0.85, 0.85)
+	GameTooltip:Show()
+end
+
+function Polyglotte_OnAddonCompartmentLeave()
+	if GameTooltip then GameTooltip:Hide() end
+end
+
 SLASH_POLYGLOTTE1 = "/trad"
 SLASH_POLYGLOTTE2 = "/polyglotte"
+SLASH_POLYGLOTTE3 = "/poly"
 SlashCmdList.POLYGLOTTE = command

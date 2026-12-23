@@ -159,7 +159,7 @@ class Translate(unittest.TestCase):
         self.assertIn("quête", self.t("That it, two are inside dungeon, one is a quest chain", "fr"))
         self.assertEqual(self.t("underwater passage to the right", "fr"), "sous l'eau passage à droite")
         self.assertEqual(self.t("Life is precious", "fr"), "vie est précieux")
-        self.assertEqual(self.t("где мой меч", "fr"), "on est où mon épée")
+        self.assertEqual(self.t("где мой меч", "fr"), "où mon épée")
         self.assertEqual(self.t("ich habe keine Zeit", "en"), "I have no time")
         # The reader's own language is still left alone, whatever the word list holds.
         self.assertIsNone(self.t("je vais à la maison", "fr"))
@@ -168,7 +168,7 @@ class Translate(unittest.TestCase):
         # Russian goes without articles.
         self.assertEqual(self.t("a pearl", "ru"), "перл")
         # A capital after the end of a sentence, or in a shouted line, is no name.
-        self.assertIn("on est où", self.t("ok. Where is the pearl?", "fr"))
+        self.assertIn("où est", self.t("ok. Where is the pearl?", "fr"))
         self.assertIn("perle", self.t("I NEED A PEARL", "fr"))
         # A link's words stay as they are, even next to the word list's words.
         self.assertEqual(self.t("take the [Pearl of the Deeps] now", "fr"), "prends le [Pearl of the Deeps] maintenant")
@@ -231,8 +231,9 @@ class Translate(unittest.TestCase):
         self.assertEqual(self.t("prist дай поиск", "fr"), "prist lance la recherche")
         self.assertEqual(self.t("брал всё вроде", "fr"), "j'ai tout pris je crois")
         self.assertIn("téléporteur je vois pas", self.t("где телепорт не вижу", "fr"))
-        # A word common to two languages is still no other language's word: "y" stays French.
-        self.assertIsNone(self.t("il y a", "en"))
+        # A word common to two languages is still no other language's word: "y" is not Spanish "and".
+        self.assertEqual(self.t("il y a", "en"), "there is")
+        self.assertNotIn("and", self.t("il y a", "en"))
         # A language's own little words alone are not ideas: no "non" for every Russian "не", no "via" for "par".
         self.assertNotIn("non", self.t("я не был в гномере, все норм?", "fr") or "")
         self.assertEqual(self.t("par contre", "en"), "on the contrary")
@@ -266,6 +267,45 @@ class Translate(unittest.TestCase):
                 if not entry.say[lang]:
                     missing.append(f"{entry.id}:{lang}")
         self.assertEqual(missing, [])
+
+    def test_contractions_and_false_friend_fixes(self):
+        # English contractions no longer drop negations or abort as unknown.
+        self.assertEqual(self.t("I don't know", "fr"), "je ne sais pas")
+        self.assertEqual(self.t("I can't heal you, you're out of range", "fr"),
+                         "je ne peux pas soigner tu, tu es hors de portée")
+        self.assertEqual(self.t("he isn't here", "fr"), "il n'est pas ici")
+        self.assertEqual(self.t("doesn't work", "fr"), "ça ne marche pas")
+        self.assertEqual(self.t("don't die", "fr"), "ne meurs pas")
+        self.assertEqual(self.t("don't stand in the fire", "fr"), "ne restez pas dans le feu")
+        self.assertTrue(self.t("We didn't wipe, nice job!", "fr").startswith("nous n'a pas"))
+        # French contractions to English.
+        self.assertEqual(self.t("c'est pas grave, j'arrive", "en"), "no problem, on my way")
+        self.assertEqual(self.t("t'es prêt ? on y va", "en"), "you're ready ? let's go")
+        self.assertEqual(self.t("y'a une patrouille derrière", "en"), "there is a patrol behind")
+        # Fixed false friends & over-broad dictionary entries.
+        self.assertEqual(self.t("boss is dead", "fr"), "boss est mort")
+        self.assertTrue(self.t("help me with this quest please", "fr").startswith("aide-moi"))
+        self.assertNotIn("patrouille", self.t("watch out for the boss", "fr").lower())
+        self.assertNotIn("patrouille", self.t("cuidado con el boss", "fr").lower())
+        self.assertNotIn("patrouille", self.t("pass auf, der boss kommt", "fr").lower())
+        self.assertEqual(self.t("espera para el boss", "fr"), "Attendez pour le boss")
+        self.assertEqual(self.t("can someone share the quest?", "fr"), "partage la quête?")
+        self.assertEqual(self.t("I need a portal to Orgrimmar", "fr"), "j'ai besoin d'un portail à Orgrimmar")
+        self.assertIn("sacs pleins", self.t("bags are full, need to repair", "fr"))
+        self.assertIn("équipement", self.t("I have to repair my gear", "fr"))
+        self.assertIn("lancer les dés", self.t("roll for need or greed", "fr"))
+        self.assertIn("cupidité", self.t("roll for need or greed", "fr"))
+
+    def test_wow_vocabulary_and_abbreviations(self):
+        self.assertEqual(self.t("brb bio", "fr"), "pause toilettes")
+        self.assertIn("félicitations", self.t("gz on the loot!", "fr").lower())
+        self.assertIn("bonne chance et bon jeu", self.t("gl hf everyone", "fr"))
+        self.assertIn("Cathédrale", self.t("LF1M tank and heal for SM Cath", "fr"))
+        self.assertIn("1 de plus", self.t("we need 1 more dps", "fr"))
+        self.assertIn("revenir au corps", self.t("run back after wipe", "fr"))
+        self.assertIn("intelligence", self.t("buff int and fort pls", "fr"))
+        self.assertIn("endurance", self.t("buff int and fort pls", "fr"))
+        self.assertIn("ça lag", self.t("sry my bad, lagging", "fr"))
 
 
 class Chat(unittest.TestCase):
@@ -536,6 +576,83 @@ class Reach(unittest.TestCase):
             if name == "foreign":
                 continue
             self.assertEqual(len(re.findall(r'"[^"]*"', body)), 5, name)
+
+
+class StopAndMenu(unittest.TestCase):
+    """Easy ON/OFF pause controls (panel button, slash aliases, TOC minimap addon menu)."""
+
+    def test_panel_toggle_button_pauses_and_resumes(self):
+        lua, _ = load("frFR")
+        g = lua.globals()
+        toggle = g.PolyglottePanel.toggle
+        self.assertEqual(toggle.text, "|cff4cff4cON|r")
+        # Click OFF: stops translation immediately and updates button text.
+        toggle.scripts.OnClick(toggle)
+        self.assertFalse(g.PolyglotteDB.on)
+        self.assertEqual(toggle.text, "|cffff5555OFF|r")
+        self.assertIsNone(g.chat("CHAT_MSG_PARTY", "wait for mana", "Kevin"))
+        # Click ON: resumes translation.
+        toggle.scripts.OnClick(toggle)
+        self.assertTrue(g.PolyglotteDB.on)
+        self.assertEqual(toggle.text, "|cff4cff4cON|r")
+        self.assertIsNotNone(g.chat("CHAT_MSG_PARTY", "wait for mana", "Kevin"))
+
+    def test_slash_pause_stop_resume_and_poly_alias(self):
+        lua, _ = load("frFR")
+        g = lua.globals()
+        self.assertEqual(g.SLASH_POLYGLOTTE3, "/poly")
+        for off_cmd in ("stop", "pause", "arret", "off"):
+            g.SlashCmdList.POLYGLOTTE("on")
+            g.SlashCmdList.POLYGLOTTE(off_cmd)
+            self.assertFalse(g.PolyglotteDB.on, off_cmd)
+            self.assertEqual(g.PolyglottePanel.toggle.text, "|cffff5555OFF|r")
+        for on_cmd in ("start", "resume", "reprendre", "on"):
+            g.SlashCmdList.POLYGLOTTE("off")
+            g.SlashCmdList.POLYGLOTTE(on_cmd)
+            self.assertTrue(g.PolyglotteDB.on, on_cmd)
+            self.assertEqual(g.PolyglottePanel.toggle.text, "|cff4cff4cON|r")
+        g.SlashCmdList.POLYGLOTTE("toggle")
+        self.assertFalse(g.PolyglotteDB.on)
+        g.SlashCmdList.POLYGLOTTE("toggle")
+        self.assertTrue(g.PolyglotteDB.on)
+
+    def test_paused_addon_does_not_auto_pop_panel_in_group(self):
+        lua, _ = load("frFR")
+        g = lua.globals()
+        panel = g.PolyglottePanel
+        panel.welcome = None
+        g.W.group = lua.table_from({1: "Hans"})
+        g.SlashCmdList.POLYGLOTTE("stop")
+        self.assertFalse(panel.shown)
+        # Re-enabling in a group brings the panel back.
+        g.SlashCmdList.POLYGLOTTE("start")
+        self.assertTrue(panel.shown)
+
+    def test_toc_compartment_callbacks_and_no_taint(self):
+        lua, _ = load("frFR")
+        g = lua.globals()
+        # Left-click toggles ON/OFF.
+        g.Polyglotte_OnAddonCompartmentClick("Polyglotte", "LeftButton")
+        self.assertFalse(g.PolyglotteDB.on)
+        g.Polyglotte_OnAddonCompartmentClick("Polyglotte", "LeftButton")
+        self.assertTrue(g.PolyglotteDB.on)
+        # Right-click toggles panel.
+        was_shown = g.PolyglottePanel.shown
+        g.Polyglotte_OnAddonCompartmentClick("Polyglotte", "RightButton")
+        self.assertNotEqual(g.PolyglottePanel.shown, was_shown)
+        # Tooltip enter/leave works without errors.
+        lua.execute("GameTooltip = { lines = {}, SetOwner = function() end, AddLine = function(self, s) self.lines[#self.lines + 1] = s end, Show = function() end, Hide = function() end }")
+        g.Polyglotte_OnAddonCompartmentEnter("Polyglotte", g.UIParent)
+        self.assertGreaterEqual(len(g.GameTooltip.lines), 3)
+        g.Polyglotte_OnAddonCompartmentLeave()
+        # TOC declares Author: Ludus and AddonCompartmentFunc; Lua never calls AddonCompartmentFrame:RegisterAddon.
+        with open(os.path.join(ADDON, "Polyglotte.toc"), encoding="utf-8") as f:
+            toc = f.read()
+        with open(os.path.join(ADDON, "Polyglotte.lua"), encoding="utf-8") as f:
+            code = f.read()
+        self.assertIn("## Author: Ludus", toc)
+        self.assertIn("## AddonCompartmentFunc: Polyglotte_OnAddonCompartmentClick", toc)
+        self.assertNotIn("RegisterAddon", code)
 
 
 if __name__ == "__main__":

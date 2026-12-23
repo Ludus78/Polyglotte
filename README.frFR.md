@@ -1,3 +1,5 @@
+[![Installer sur WowAddons.gg](https://wowaddons.gg/ludus/Polyglotte/badge.svg)](https://wowaddons.gg/ludus/Polyglotte)
+
 Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joueur écrit en français, anglais, allemand, espagnol ou russe, les mots qu'il connaît s'affichent de nouveau sous le message, en turquoise, dans la tienne. Il marche sans internet, avec son propre dictionnaire.
 
 ## Ce qu'il traduit
@@ -10,15 +12,16 @@ Polyglotte traduit le chat de ton groupe de donjon dans ta langue. Quand un joue
 - Avec Petit Œil installé, les mots qu'il ne connaît pas encore dans le chat de ton groupe vont à Petit Œil, un par un, jamais la phrase, ni qui l'a écrite, ni un chuchotement, ni un nom. WowAddons ne les envoie que si tu as coché sa case : le dictionnaire apprend ainsi les mots que les joueurs écrivent vraiment.
 - Seulement ce qu'il comprend : une phrase dont il ne connaît pas la plupart des mots reste telle qu'elle a été écrite, plutôt qu'à moitié traduite. Un nom dans une phrase (celui d'un joueur) reste tel quel. Ce que tu écris toi-même n'est jamais traduit.
 
-## Le panneau
+## Le panneau et l'arrêt rapide (ON/OFF)
 
 - Il s'affiche par défaut en groupe ou en donjon, avec les phrases habituelles : Prêts ?, Attendez !, Pause mana, Je pull, Kick !, Contrôlez !, Merci...
 - Ses boutons sont dans ta langue ; un clic envoie la phrase en anglais, la langue que tout le groupe lit, et ton chat dit ce qui a été envoyé (« Envoyé : Mana break »), pour toi seul.
+- Clique sur le bouton **ON** / **OFF** en haut du panneau (ou **clic gauche** sur Polyglotte dans le menu d'addons de la minimap) pour arrêter ou reprendre la traduction à tout moment. **Clic droit** dans le menu de la minimap affiche ou masque le panneau.
 - Son X le cache ; `/trad panneau` le rouvre. Déplace-le où tu veux.
 
 ## Commandes
 
-- `/trad` les options ; `/trad on` ou `off`.
+- `/trad` (ou `/poly`) les options ; `/trad on`, `off`, `stop`, `pause`, `arret`, `start`, `resume` ou `toggle`.
 - `/trad langue fr` (en, de, es, ru, auto) la langue que tu lis.
 - `/trad couleur 2ee6d6` la couleur des traductions.
 - `/trad echelle 0,8` la taille du panneau (0,6 à 1,5) ; `/trad reset` remet sa taille et sa place.

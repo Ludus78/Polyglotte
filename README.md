@@ -12,15 +12,16 @@ Polyglotte translates your dungeon group's chat into your language. When a playe
 - With Petit Œil installed, the words it does not know yet in your group's chat go to Petit Œil, one by one, never the sentence, who wrote it, a whisper nor a name. WowAddons sends them only if you ticked its box, so the dictionary can learn the words players really write.
 - Only what it understands: a sentence whose words it mostly does not know stays as it was written, rather than half translated. A name inside a sentence (a player's) stays as it is. What you write yourself is never translated.
 
-## The panel
+## The panel & quick ON/OFF
 
 - It shows by default in a group or a dungeon, with the usual calls: Ready?, Wait!, Mana break, Pulling, Interrupt!, Crowd control!, Thanks...
 - Its buttons are in your language; a click sends the sentence in English, the language the whole group reads, and your chat says what was sent ("Sent: Mana break"), for you only.
+- Click the green **ON** / red **OFF** button in the panel header (or **Left-click** Polyglotte in the minimap addon menu) to stop or resume translations at any time. **Right-click** the minimap menu entry to show or hide the panel.
 - Its X hides it; `/trad panel` brings it back. Drag it where you like.
 
 ## Commands
 
-- `/trad` the options; `/trad on` or `off`.
+- `/trad` (or `/poly`) the options; `/trad on`, `off`, `stop`, `pause`, `start`, `resume`, or `toggle`.
 - `/trad lang fr` (en, de, es, ru, auto) the language you read.
 - `/trad color 2ee6d6` the colour of the translations.
 - `/trad scale 0.8` the panel size (0.6 to 1.5); `/trad reset` puts its size and place back.

@@ -2,6 +2,17 @@
 
 What each version changed, newest first.
 
+## 1.6.0
+
+- **Easy ON/OFF pause & minimap addon menu**: added a prominent green `ON` / red `OFF` button in the panel header, taint-free minimap addon menu callbacks (Left-click toggles ON/OFF, Right-click toggles the panel), `/poly` alias, and `/trad stop`, `pause`, `start`, `resume`, `toggle`. Pausing stops all translations and keeps the panel from auto-opening until resumed.
+- **Major translation accuracy fixes**:
+  - Skipped multi-word Wiktionary entries with empty target slots (fixing thousands of English contractions like `I don't know`, `I'm`, `isn't` that previously aborted as untranslated) and added English-pivot fallback across `Lexicon.lua` languages.
+  - Ignored single-word third-language false friends when the source language is detected (e.g. French `wé` no longer hijacks English `We`, and removed accidental `a+` → `a` collision).
+  - Cleaned stray apostrophe separators on word-by-word contraction translations and improved short-sentence language detection.
+  - Split over-broad dictionary entries (`dead` vs `I'm dead`, `help` vs `I have aggro`, `watch out` vs `patrol`, `drinking` vs `Mana break`, `anyone need` vs `can I need`, `share` vs `share the quest`, `where` vs `where are you`, `my bad` vs `sorry`, removed Spanish `para` from `wait`).
+- **Expanded WoW & everyday chat vocabulary**: added 80+ high-frequency contraction, combat, buff, gear/bags/repair, loot, LFG, Scarlet Monastery wing, capital city, and social expressions in all 5 languages (`en`, `fr`, `de`, `es`, `ru`) plus neutral WoW abbreviations.
+- Unified `## Author: Ludus` and localized TOC notes.
+
 ## 1.5.0
 
 - a Korean, Chinese, Portuguese or Italian client is told once that it reads English; /trad lang and /trad color update the panel at once; a wrong argument says what was wrong; new /trad scale and /trad reset; long button labels no longer cut; messages in German, Spanish and Russian too.
